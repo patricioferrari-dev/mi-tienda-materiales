@@ -319,7 +319,7 @@ if not st.session_state.autenticado:
                 else:
                     with st.spinner("Actualizando base de datos..."):
                         # Leemos la base de datos
-                        df_db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
+                        df_db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
                         
                         # --- LIMPIEZA DE DECIMALES (.0) Y CONVERSIÓN A TEXTO ---
                         for col in ['DNI', 'Celular', 'Contrasena']:
@@ -415,7 +415,7 @@ if not st.session_state.autenticado:
     st.stop()
 # --- 4.5. AVISO OBLIGATORIO DESDE GOOGLE SHEETS ---
 try:
-    df_aviso = conn.read(worksheet="Avisos", ttl=0).dropna(how='all')
+    df_aviso = conn.read(worksheet="Avisos", ttl=60).dropna(how='all')
     if not df_aviso.empty:
         if 'avisos_leidos' not in st.session_state:
             st.session_state.avisos_leidos = set()
@@ -637,7 +637,7 @@ items = listas.get(st.session_state.seccion, [])
 # --- PANTALLA: SOLO LECTURA DEL STOCK ACTUAL DEL TÉCNICO ---
 if st.session_state.seccion == "MiStock":
     try:
-        df_stock = conn.read(worksheet="Stock_Actual", ttl=0).dropna(how='all')
+        df_stock = conn.read(worksheet="Stock_Actual", ttl=60).dropna(how='all')
         df_stock.columns = [str(c).strip().upper() for c in df_stock.columns]
 
         nom = str(st.session_state.datos_usuario.get('Nombre', '')).strip().upper()
