@@ -579,7 +579,7 @@ if st.session_state.seccion == "Menu":
                         if st.button("🧼\nLIMPIEZA", use_container_width=True): cambiar_seccion("Insumos_Limpieza"); st.rerun()
                     elif sector == "Materiales":
                         try:
-                            df_auth = conn.read(worksheet="Autorizaciones", ttl=0, show_spinner=False).dropna(how='all')
+                            df_auth = conn.read(worksheet="Autorizaciones", ttl=60, show_spinner=False).dropna(how='all')
                             tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
                             hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
                             autorizado = False
@@ -672,6 +672,7 @@ if st.session_state.seccion == "Admin":
             if c1.button("✅ Habilitar (ok)", use_container_width=True):
                 df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "ok"
                 conn.update(worksheet="Autorizaciones", data=df_auth)
+                st.cache_data.clear()
                 st.success(f"DNI {dni_sel} habilitado.")
                 time.sleep(1)
                 st.rerun()
@@ -679,6 +680,7 @@ if st.session_state.seccion == "Admin":
             if c2.button("🚫 Bloquear", use_container_width=True):
                 df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "bloqueado"
                 conn.update(worksheet="Autorizaciones", data=df_auth)
+                st.cache_data.clear()
                 st.warning(f"DNI {dni_sel} bloqueado.")
                 time.sleep(1)
                 st.rerun()
@@ -701,6 +703,7 @@ if st.session_state.seccion == "Admin":
             if st.button("🧹 BLANQUEAR CONTRASEÑA", type="primary", use_container_width=True):
                 df_db.loc[df_db['DNI'] == dni_reset, 'Contrasena'] = ""
                 conn.update(worksheet="DB_Tecnicos", data=df_db)
+                st.cache_data.clear()
                 registrar_log(nombre_completo, dni_actual, "ADMIN_RESET_CLAVE", "Admin", f"DNI reseteado: {dni_reset}")
                 st.success(f"✅ Contraseña blanqueada para DNI {dni_reset}.")
         except Exception as e:
@@ -930,6 +933,7 @@ with tab2:
                                 df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
                                 df_auth.loc[df_auth['DNI'] == str(dni_actual), 'Estado'] = f"bloqueado_{hoy_str}"
                                 conn.update(worksheet="Autorizaciones", data=df_auth)
+                                st.cache_data.clear()
                             except: pass
 
                         if exito_envio:
