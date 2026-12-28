@@ -443,7 +443,6 @@ try:
                 for _, fila_a in df_aviso.iterrows():
                     id_a = str(fila_a.get('ID_Aviso', '')).strip()
                     if id_a:
-                        # Contamos cuántas veces aparece "ID: AV1" en la columna Detalle
                         veces = df_user_avisos['Detalle'].astype(str).str.contains(
                             f"ID: {id_a}", na=False, regex=False
                         ).sum()
@@ -456,7 +455,15 @@ try:
             id_aviso = str(fila_aviso.get('ID_Aviso', '')).strip()
             texto_aviso = str(fila_aviso.get('Mensaje', '')).strip()
 
-            # Leemos el límite desde la columna Cada_N_Inicios (ej: 50)
+            # Filtramos por DNI_Destino (vacío o TODOS = para todos)
+            raw_destino = fila_aviso.get('DNI_Destino', '')
+            if pd.isna(raw_destino) or str(raw_destino).strip() == "" or str(raw_destino).strip().upper() == "TODOS":
+                es_para_mi = True
+            else:
+                dnis_destino = [limpiar_dni(d) for d in str(raw_destino).split(',') if d.strip()]
+                es_para_mi = dni_log in dnis_destino
+
+            # Leemos el límite desde la columna Cada_N_Inicios
             raw_limite = fila_aviso.get('Cada_N_Inicios', 1)
             try:
                 limite_veces = int(float(raw_limite)) if pd.notna(raw_limite) and str(raw_limite).strip() != "" else 1
@@ -467,19 +474,21 @@ try:
 
             if (
                 activo == "SI"
+                and es_para_mi
                 and texto_aviso
                 and veces_leido < limite_veces
                 and id_aviso not in st.session_state.avisos_leidos
             ):
+                titulo = "📩 MENSAJE PERSONAL" if not (pd.isna(raw_destino) or str(raw_destino).strip() in ["", "TODOS"]) else "⚠️ AVISO IMPORTANTE"
                 st.markdown(f"""
                     <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 12px; padding: 22px; margin-top: 20px; text-align: center;">
-                        <h2 style="color: #b91c1c; margin-top: 0;">⚠️ AVISO IMPORTANTE</h2>
+                        <h2 style="color: #b91c1c; margin-top: 0;">{titulo}</h2>
                         <p style="font-size: 16px; color: #1e293b; font-weight: 500; margin-bottom: 0;">{texto_aviso}</p>
                     </div>
                 """, unsafe_allow_html=True)
 
                 st.write("")
-                if st.button("✅ HE LEÍDO Y ENTENDIDO EL AVISO", key=f"btn_aviso_{id_aviso}", use_container_width=True, type="primary"):
+                if st.button("✅ HE LEÍDO Y ENTENDIDO", key=f"btn_aviso_{id_aviso}", use_container_width=True, type="primary"):
                     st.session_state.avisos_leidos.add(id_aviso)
                     st.session_state.conteo_avisos_user[id_aviso] = veces_leido + 1
                     registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso} ({veces_leido + 1}/{limite_veces})")
