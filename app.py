@@ -353,22 +353,59 @@ if st.session_state.seccion == "MiStock":
     st.subheader("📦 Mi Stock Actual")
     
     try:
+        # Leemos la hoja tal cual pegaste el Excel
         df_stock = conn.read(worksheet="Stock_Actual", ttl=0).dropna(how='all')
-        df_stock['DNI'] = df_stock['DNI'].apply(limpiar_dni)
-        mi_stock = df_stock[df_stock['DNI'] == dni_actual].copy()
+        
+        # Normalizamos los nombres de las columnas (sin espacios extra y en mayúsculas)
+        df_stock.columns = [str(c).strip().upper() for c in df_stock.columns]
+        
+        # Armamos las dos formas posibles en que puede estar escrito el nombre del técnico
+        nom = str(st.session_state.datos_usuario.get('Nombre', '')).strip().upper()
+        ape = str(st.session_state.datos_usuario.get('Apellido', '')).strip().upper()
+        
+        clave_ape_nom = f"{ape} {nom}".strip()  # Ej: "CORONEL NATANAEL LUCAS"
+        clave_nom_ape = f"{nom} {ape}".strip()  # Ej: "NATANAEL LUCAS CORONEL"
+        
+        # Buscamos qué columna corresponde al usuario actual
+        col_tecnico = None
+        for col in df_stock.columns:
+            if col == clave_ape_nom or col == clave_nom_ape:
+                col_tecnico = col
+                break
+        
+        # Si no coincide exacto, buscamos por coincidencia de apellido y primera palabra del nombre
+        if not col_tecnico and ape:
+            primer_nom = nom.split()[0] if nom else ""
+            for col in df_stock.columns:
+                if ape in col and (not primer_nom or primer_nom in col):
+                    col_tecnico = col
+                    break
+
+        if not col_tecnico:
+            st.warning(f"⚠️ No se encontró una columna de stock para **{clave_ape_nom}** en la hoja Stock_Actual.")
+        else:
+            # Identificamos las columnas de Código y Artículo
+            col_cod = next((c for c in df_stock.columns if "COD" in c or "CÓD" in c), df_stock.columns[0])
+            col_art = next((c for c in df_stock.columns if "ART" in c), df_stock.columns[1])
+            
+            mi_stock = df_stock[[col_cod, col_art, col_tecnico]].copy()
+            mi_stock.columns = ["Código", "Artículo", "Cantidad"]
+            
+            # Limpiamos filas vacías y convertimos Cantidad a número entero
+            mi_stock = mi_stock.dropna(subset=["Artículo"])
+            mi_stock["Cantidad"] = pd.to_numeric(mi_stock["Cantidad"], errors="coerce").fillna(0).astype(int)
+            
+            # Opcional: si querés que vean TODO (incluso los 0), borrá la línea de abajo
+            mi_stock = mi_stock[mi_stock["Cantidad"] > 0]
+            
+            if mi_stock.empty:
+                st.info("Actualmente no tenés stock asignado (todo en 0).")
+            else:
+                st.caption(f"Mostrando stock para: **{col_tecnico}**")
+                st.dataframe(mi_stock, use_container_width=True, hide_index=True)
+                
     except Exception as e:
         st.error(f"Error al leer Stock_Actual: {e}")
-        st.stop()
-        
-    if mi_stock.empty:
-        st.info("No tenés stock asignado cargado en el sistema.")
-    else:
-        cols_mostrar = ["Sector", "Codigo", "Articulo", "Stock_Sistema", "Ultima_Actualizacion"]
-        mi_stock = mi_stock[cols_mostrar].rename(columns={
-            "Stock_Sistema": "Cantidad",
-            "Ultima_Actualizacion": "Actualizado"
-        })
-        st.dataframe(mi_stock, use_container_width=True, hide_index=True)
     st.stop()
 
 # Uso de TABS con el CSS aplicado arriba
