@@ -506,7 +506,7 @@ try:
                     title_color = "#b91c1c"
                     badge_sub = ""
 
-               st.markdown(f"""
+                st.markdown(f"""
                     <div style="background-color: {bg_color}; border: 2px solid {border_color}; border-radius: 14px; padding: 22px 18px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">
                         {badge_sub}
                         <h3 style="color: {title_color}; margin: 0 0 14px 0; font-size: 19px; font-weight: 700;">{titulo}</h3>
