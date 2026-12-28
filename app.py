@@ -431,11 +431,14 @@ try:
                 id_raw = df_logs['DNI'].astype(str).str.strip().str.lower()
                 id_dni = df_logs['DNI'].apply(limpiar_dni)
 
-                es_usuario = (id_dni == dni_log) | (email_log != "" and id_raw == email_log)
-                es_login = df_logs['Evento'].astype(str).str.strip().str.upper() == 'LOGIN_EXITOSO'
+                if email_log:
+                    es_usuario = (id_dni == dni_log) | (id_raw == email_log)
+                else:
+                    es_usuario = (id_dni == dni_log)
 
-                st.session_state.total_logins_usuario = len(df_logs[es_usuario & es_login])
-            except Exception:
+                es_login = df_logs['Evento'].astype(str).str.strip().str.upper() == 'LOGIN_EXITOSO'
+                st.session_state.total_logins_usuario = int((es_usuario & es_login).sum())
+            except Exception as e:
                 st.session_state.total_logins_usuario = 1
 
         total_logins = st.session_state.total_logins_usuario
