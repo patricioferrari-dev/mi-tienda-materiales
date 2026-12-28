@@ -275,7 +275,8 @@ def es_email_valido(email):
 def es_horario_permitido():
     tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
     ahora = datetime.now(tz_ba)
-    return 7 <= ahora.hour < 15
+    # 0 = Lunes, 2 = Miércoles, 4 = Viernes
+    return ahora.weekday() in [0, 2, 4] and 7 <= ahora.hour < 15
 
 def limpiar_dni(valor):
     if pd.isna(valor): return ""
@@ -549,7 +550,7 @@ if st.session_state.seccion == "Menu":
     badge_html = (
         '<span class="status-badge">● Materiales: Abierto</span>'
         if horario_ok
-        else '<span class="status-badge closed">● Materiales: Cerrado (7 a 15 hs)</span>'
+        else '<span class="status-badge closed">● Materiales: Lun/Mié/Vie 7 a 15 hs</span>'
     )
 
     st.markdown(f"""
@@ -579,10 +580,14 @@ if st.session_state.seccion == "Menu":
                     elif sector == "Materiales":
                         try:
                             df_auth = conn.read(worksheet="Autorizaciones", ttl=0, show_spinner=False).dropna(how='all')
+                            tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                            hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
                             autorizado = False
                             for _, row in df_auth.iterrows():
-                                if limpiar_dni(row['DNI']) == dni_actual and str(row.get('Estado', '')).lower() == "ok":
-                                    autorizado = True
+                                if limpiar_dni(row['DNI']) == dni_actual:
+                                    estado_raw = str(row.get('Estado', '')).strip().lower()
+                                    if estado_raw == "ok" or (estado_raw.startswith("bloqueado_") and not estado_raw.endswith(hoy_str)):
+                                        autorizado = True
                                     break
                             
                             if not horario_ok: 
@@ -814,9 +819,6 @@ with tab2:
 
         st.write("")
         if st.button("🚀 ENVIAR PEDIDO FINAL", type="primary", use_container_width=True):
-         
-
-        
             if not st.session_state.carrito:
                 st.error("El carrito está vacío.")
             else:
@@ -845,12 +847,14 @@ with tab2:
                             if r.status_code not in [200, 302]:
                                 exito_envio = False
 
-                        # 2. BLOQUEO DE SEGURIDAD (Solo si es Materiales)
+                        # 2. BLOQUEO DE SEGURIDAD CON FECHA (Solo si es Materiales)
                         if exito_envio and st.session_state.seccion == "Materiales":
                             try:
+                                tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                                hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
                                 df_auth = conn.read(worksheet="Autorizaciones", ttl=0).dropna(how='all')
                                 df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-                                df_auth.loc[df_auth['DNI'] == str(dni_actual), 'Estado'] = "bloqueado"
+                                df_auth.loc[df_auth['DNI'] == str(dni_actual), 'Estado'] = f"bloqueado_{hoy_str}"
                                 conn.update(worksheet="Autorizaciones", data=df_auth)
                             except: pass
 
