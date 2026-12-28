@@ -506,11 +506,13 @@ try:
                     title_color = "#b91c1c"
                     badge_sub = ""
 
-                st.markdown(f"""
-                    <div style="background-color: {bg_color}; border: 2px solid {border_color}; border-radius: 14px; padding: 24px 20px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">
+               st.markdown(f"""
+                    <div style="background-color: {bg_color}; border: 2px solid {border_color}; border-radius: 14px; padding: 22px 18px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">
                         {badge_sub}
-                        <h2 style="color: {title_color}; margin: 0 0 10px 0;">{titulo}</h2>
-                        <p style="font-size: 16px; color: #1e293b; font-weight: 500; margin-bottom: 0;">{texto_aviso}</p>
+                        <h3 style="color: {title_color}; margin: 0 0 14px 0; font-size: 19px; font-weight: 700;">{titulo}</h3>
+                        <div style="background-color: #ffffff; border: 1px solid {border_color}; border-radius: 10px; padding: 18px 16px;">
+                            <p style="font-size: 22px; color: #0f172a; font-weight: 700; margin: 0; line-height: 1.4;">{texto_aviso}</p>
+                        </div>
                     </div>
                 """, unsafe_allow_html=True)
 
