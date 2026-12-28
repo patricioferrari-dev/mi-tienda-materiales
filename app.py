@@ -417,35 +417,59 @@ if not st.session_state.autenticado:
 try:
     df_aviso = conn.read(worksheet="Avisos", ttl=0).dropna(how='all')
     if not df_aviso.empty:
-        # Inicializamos la lista de IDs confirmados en esta sesión
         if 'avisos_leidos' not in st.session_state:
             st.session_state.avisos_leidos = set()
 
-        # Recorremos todas las filas de la hoja Avisos
+        dni_log = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
+        nom_log = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
+
+        # Contamos una sola vez por sesión cuántos LOGIN_EXITOSO tiene este DNI en Logs
+        if 'total_logins_usuario' not in st.session_state:
+            try:
+                df_logs = conn.read(worksheet="Logs", ttl=0).dropna(how='all')
+                df_logs['DNI_CLEAN'] = df_logs['DNI'].apply(limpiar_dni)
+                logins_user = df_logs[
+                    (df_logs['DNI_CLEAN'] == dni_log) &
+                    (df_logs['Evento'].astype(str).str.strip().str.upper() == 'LOGIN_EXITOSO')
+                ]
+                st.session_state.total_logins_usuario = len(logins_user)
+            except Exception:
+                st.session_state.total_logins_usuario = 1
+
+        total_logins = st.session_state.total_logins_usuario
+
         for _, fila_aviso in df_aviso.iterrows():
             activo = str(fila_aviso.get('Activo', '')).strip().upper()
             id_aviso = str(fila_aviso.get('ID_Aviso', '')).strip()
             texto_aviso = str(fila_aviso.get('Mensaje', '')).strip()
 
-            # Si está activo, tiene texto y todavía no fue confirmado por el usuario
-            if activo == "SI" and texto_aviso and id_aviso not in st.session_state.avisos_leidos:
+            # Leemos "Cada_N_Inicios" (si está vacío o mal escrito, por defecto es 1 = siempre)
+            raw_freq = fila_aviso.get('Cada_N_Inicios', 1)
+            try:
+                cada_n = int(float(raw_freq)) if pd.notna(raw_freq) and str(raw_freq).strip() != "" else 1
+                if cada_n < 1:
+                    cada_n = 1
+            except Exception:
+                cada_n = 1
+
+            # Verificamos si toca mostrarlo en este inicio de sesión
+            toca_mostrar = (total_logins > 0) and (total_logins % cada_n == 0)
+
+            if activo == "SI" and texto_aviso and toca_mostrar and id_aviso not in st.session_state.avisos_leidos:
                 st.markdown(f"""
-                    <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 10px; padding: 25px; margin-top: 20px; text-align: center;">
+                    <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 12px; padding: 22px; margin-top: 20px; text-align: center;">
                         <h2 style="color: #b91c1c; margin-top: 0;">⚠️ AVISO IMPORTANTE</h2>
-                        <p style="font-size: 18px; color: #1e293b; font-weight: 500;">{texto_aviso}</p>
+                        <p style="font-size: 16px; color: #1e293b; font-weight: 500; margin-bottom: 0;">{texto_aviso}</p>
                     </div>
                 """, unsafe_allow_html=True)
-                
-                st.write("") # Espacio
-                # Usamos key única con el id_aviso para evitar conflictos entre botones
+
+                st.write("")
                 if st.button("✅ HE LEÍDO Y ENTENDIDO EL AVISO", key=f"btn_aviso_{id_aviso}", use_container_width=True, type="primary"):
                     st.session_state.avisos_leidos.add(id_aviso)
-                    dni_log = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
-                    nom_log = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
-                    registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso}")
+                    registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso} (Login #{total_logins})")
                     st.rerun()
-                
-                st.stop() # <-- Frenamos acá hasta que confirme este aviso; al confirmar, pasa al siguiente
+
+                st.stop()
 except Exception:
     pass
 
