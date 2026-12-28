@@ -679,8 +679,79 @@ with col_exit:
         st.session_state.clear()
         st.rerun()
 
-if st.session_state.seccion != "MiStock":
+if st.session_state.seccion not in ["MiStock", "Admin", "MisPedidos"]:
     st.subheader(f"📍 Sector: {st.session_state.seccion}")
+
+# --- PANTALLA: MIS ÚLTIMOS 3 PEDIDOS ---
+if st.session_state.seccion == "MisPedidos":
+    st.markdown("""
+        <div class="app-header" style="padding: 14px 18px; margin-bottom: 14px;">
+            <div>
+                <h2 style="font-size: 19px;">📋 Mis Últimos 3 Pedidos</h2>
+                <p>Historial reciente de tus envíos</p>
+            </div>
+        </div>
+    """, unsafe_allow_html=True)
+
+    try:
+        df_ped = leer_pedidos().copy()
+        if df_ped.empty:
+            st.info("Todavía no hay pedidos registrados.")
+        else:
+            # Detección flexible de columnas según cómo se llamen en el Form
+            cols_upper = {c: str(c).strip().upper() for c in df_ped.columns}
+            col_dni = next((c for c, u in cols_upper.items() if "DNI" in u), None)
+            col_fecha = next((c for c, u in cols_upper.items() if "FECHA" in u or "MARCA" in u), df_ped.columns[0])
+            col_art = next((c for c, u in cols_upper.items() if "ART" in u or "DESC" in u), None)
+            col_cant = next((c for c, u in cols_upper.items() if "CANT" in u), None)
+            col_sec = next((c for c, u in cols_upper.items() if "SEC" in u), None)
+            col_cod = next((c for c, u in cols_upper.items() if "COD" in u or "CÓD" in u), None)
+            col_est = next((c for c, u in cols_upper.items() if "EST" in u), None)
+
+            if not col_dni:
+                st.warning("⚠️ No se encontró la columna de DNI en la hoja de respuestas.")
+            else:
+                df_ped['_dni_limpio'] = df_ped[col_dni].apply(limpiar_dni)
+                mis_ped = df_ped[df_ped['_dni_limpio'] == dni_actual].copy()
+
+                if mis_ped.empty:
+                    st.info("Todavía no registrás pedidos enviados con tu DNI.")
+                else:
+                    # Tomamos los últimos 3 enviados (del más reciente al más antiguo)
+                    ultimos_3 = mis_ped.tail(3).iloc[::-1]
+
+                    for _, row in ultimos_3.iterrows():
+                        fecha_txt = str(row.get(col_fecha, "-")).strip()
+                        art_txt = str(row.get(col_art, "Sin detalle")).strip() if col_art else "Sin detalle"
+                        cant_txt = str(row.get(col_cant, "1")).replace(".0", "").strip() if col_cant else "1"
+                        sec_txt = str(row.get(col_sec, "")).strip() if col_sec else ""
+                        cod_txt = str(row.get(col_cod, "")).replace(".0", "").strip() if col_cod else ""
+                        est_txt = str(row.get(col_est, "")).strip() if col_est else ""
+
+                        cod_html = f'<span class="badge-code">{cod_txt}</span> ' if cod_txt and cod_txt.lower() != "nan" else ""
+                        sec_html = f'<span class="badge-motivo">{sec_txt}</span>' if sec_txt and sec_txt.lower() != "nan" else ""
+                        est_html = f'<div style="font-size: 11px; color: #0f766e; font-weight: 600; margin-top: 4px;">Estado: {est_txt}</div>' if est_txt and est_txt.lower() != "nan" else ""
+
+                        st.markdown(f"""
+                            <div class="cart-row" style="justify-content: space-between; border-radius: 10px; margin-bottom: 8px; border: 1px solid #e2e8f0; padding: 12px 14px;">
+                                <div style="padding-right: 10px;">
+                                    <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">🕒 {fecha_txt} {sec_html}</div>
+                                    <div style="font-size: 13px; color: #1e293b; font-weight: 600;">
+                                        {cod_html}{art_txt}
+                                    </div>
+                                    {est_html}
+                                </div>
+                                <div style="background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 15px; padding: 6px 12px; border-radius: 8px; white-space: nowrap;">
+                                    x{cant_txt}
+                                </div>
+                            </div>
+                        """, unsafe_allow_html=True)
+    except Exception as e:
+        st.error(f"Error al leer los pedidos: {e}")
+
+    st.stop()
+
+# --- PANTALLA: PANEL DE ADMINISTRACIÓN ---
 if st.session_state.seccion == "Admin":
     ADMINS = ["3333333"]
     if dni_actual not in ADMINS:
@@ -796,10 +867,11 @@ listas = {
     "Insumos_Limpieza": ["BOLSON HIGIENICO", "BOLSA RESIDUO 100x110", "DESODORANTE PISOS FLORES DE PRIMAVERA 5L", "JABON LIQUIDO 5L", "LAVANDINA CONCENTRADA 5L", "ESPONJA MORTIMER CUADRICULADA", "DESODORANTE DE AMBIENTE EN AEROSOL", "PASTILLA INODORO", "TOALLA INTERCALADAS 20X24CM MANO", "LUSTRAMUEBLES", "FRANELA", "REJILLA", "GUANTES GRANDES N°10", "BOLSA RESIDUO 50x70", "VALLERINA", "CIF BAÑO POWER CREAM GATILLO", "Limpiador Liquido Desinfectante Lysoform", "Mata Cucarachas", "Trapo de Piso", "Mopa", "Secador de piso + Palo mediano"],
 }
 items = listas.get(st.session_state.seccion, [])
+
 # --- PANTALLA: SOLO LECTURA DEL STOCK ACTUAL DEL TÉCNICO ---
 if st.session_state.seccion == "MiStock":
     try:
-        df_stock = conn.read(worksheet="Stock_Actual", ttl=60).dropna(how='all')
+        df_stock = leer_stock().copy()
         df_stock.columns = [str(c).strip().upper() for c in df_stock.columns]
 
         nom = str(st.session_state.datos_usuario.get('Nombre', '')).strip().upper()
@@ -979,6 +1051,7 @@ with tab2:
                             except: pass
 
                         if exito_envio:
+                            leer_pedidos.clear()
                             st.success(f"✅ Pedido enviado correctamente.")
                             st.session_state.carrito = []
                             time.sleep(1.5)
