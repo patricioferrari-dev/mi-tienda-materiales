@@ -234,7 +234,7 @@ dni_actual = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
 nombre_completo = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
 if st.session_state.seccion == "Menu":
-    st.title("🏢 Panel de Control")
+    st.title("🏢 MENU")
     st.info(f"Sesión iniciada: **{nombre_completo}**")
     
     accesos_reales = [sector for sector, dnis in PERMISOS.items() if dni_actual in dnis]
