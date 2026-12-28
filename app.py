@@ -732,20 +732,17 @@ if st.session_state.seccion == "MisPedidos":
                         sec_html = f'<span class="badge-motivo">{sec_txt}</span>' if sec_txt and sec_txt.lower() != "nan" else ""
                         est_html = f'<div style="font-size: 11px; color: #0f766e; font-weight: 600; margin-top: 4px;">Estado: {est_txt}</div>' if est_txt and est_txt.lower() != "nan" else ""
 
-                        st.markdown(f"""
-                            <div class="cart-row" style="justify-content: space-between; border-radius: 10px; margin-bottom: 8px; border: 1px solid #e2e8f0; padding: 12px 14px;">
-                                <div style="padding-right: 10px;">
-                                    <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">🕒 {fecha_txt} {sec_html}</div>
-                                    <div style="font-size: 13px; color: #1e293b; font-weight: 600;">
-                                        {cod_html}{art_txt}
-                                    </div>
-                                    {est_html}
-                                </div>
-                                <div style="background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 15px; padding: 6px 12px; border-radius: 8px; white-space: nowrap;">
-                                    x{cant_txt}
-                                </div>
-                            </div>
-                        """, unsafe_allow_html=True)
+                        html_card = (
+                            '<div class="cart-row" style="justify-content: space-between; border-radius: 10px; margin-bottom: 8px; border: 1px solid #e2e8f0; padding: 12px 14px;">'
+                            '<div style="padding-right: 10px;">'
+                            f'<div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">🕒 {fecha_txt} {sec_html}</div>'
+                            f'<div style="font-size: 13px; color: #1e293b; font-weight: 600;">{cod_html}{art_txt}</div>'
+                            f'{est_html}'
+                            '</div>'
+                            f'<div style="background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 15px; padding: 6px 12px; border-radius: 8px; white-space: nowrap;">x{cant_txt}</div>'
+                            '</div>'
+                        )
+                        st.markdown(html_card, unsafe_allow_html=True)
     except Exception as e:
         st.error(f"Error al leer los pedidos: {e}")
 
