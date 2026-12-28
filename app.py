@@ -13,43 +13,165 @@ st.set_page_config(page_title="SGM - Gestión de Pedidos", page_icon="🏢", lay
 
 st.markdown("""
     <style>
-    .stApp { background-color: #f8fafc; }
-    .block-container { max-width: 800px; padding-top: 1rem; }
-    
-    /* Estilo de Formularios y Columnas */
-    [data-testid="stForm"] { background-color: white; border: 1px solid #e2e8f0; padding: 15px; border-radius: 10px; }
-    [data-testid="stHorizontalBlock"] { gap: 0px !important; margin-bottom: -1px !important; }
-    div[data-testid="stColumn"] { border: 1px solid #e2e8f0; padding: 2px 8px; background-color: white; min-height: 26px; display: flex; align-items: center; }
-    
-    /* Encabezados de Tabla en Resumen */
-    .header-box { background-color: #475569; color: white; font-weight: 700; font-size: 10px; width: 100%; text-align: center; }
-    .cell-data { font-size: 12px; color: #334155; margin: 0; line-height: 1.1; }
-    
-    /* --- MEJORA DE PESTAÑAS (TABS) --- */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', sans-serif;
+    }
+
+    .stApp {
+        background-color: #f1f5f9;
+    }
+
+    .block-container {
+        max-width: 860px;
+        padding-top: 1.5rem;
+        padding-bottom: 3rem;
+    }
+
+    /* Ocultar chrome de Streamlit */
+    #MainMenu, footer, header { visibility: hidden; }
+
+    /* Tarjeta de Login y Formularios */
+    [data-testid="stForm"] {
+        background-color: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 22px;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+
+    /* Botones generales con efecto hover */
+    div.stButton > button {
+        border-radius: 10px;
+        font-weight: 600;
+        border: 1px solid #cbd5e1;
+        background-color: #ffffff;
+        color: #1e293b;
+        transition: all 0.18s ease-in-out;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    div.stButton > button:hover {
+        border-color: #2563eb;
+        color: #2563eb;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 14px rgba(37, 99, 235, 0.12);
+    }
+
+    /* Botón primario (type="primary") */
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        color: #ffffff;
+        border: none;
+        box-shadow: 0 4px 10px rgba(220, 38, 38, 0.25);
+    }
+
+    div.stButton > button[kind="primary"]:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(220, 38, 38, 0.35);
+        color: #ffffff;
+    }
+
+    /* Banner superior (Header de App) */
+    .app-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        color: #ffffff;
+        padding: 20px 24px;
+        border-radius: 16px;
+        margin-bottom: 20px;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.15);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .app-header h2 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 700;
+        color: #ffffff;
+    }
+    .app-header p {
+        margin: 4px 0 0 0;
+        font-size: 13px;
+        color: #cbd5e1;
+    }
+    .status-badge {
+        background-color: rgba(34, 197, 94, 0.18);
+        color: #4ade80;
+        border: 1px solid rgba(74, 222, 128, 0.4);
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+    .status-badge.closed {
+        background-color: rgba(239, 68, 68, 0.18);
+        color: #f87171;
+        border-color: rgba(248, 113, 113, 0.4);
+    }
+
+    /* Tabs modernas tipo "pill / underline" */
     button[data-baseweb="tab"] {
-        background-color: #f1f5f9 !important; /* Gris suave para inactiva */
-        border-radius: 5px 5px 0 0 !important;
-        margin-right: 5px !important;
-        padding: 10px 20px !important;
-        border: 1px solid #e2e8f0 !important;
-        border-bottom: none !important;
+        background-color: #e2e8f0 !important;
+        border-radius: 10px 10px 0 0 !important;
+        margin-right: 6px !important;
+        padding: 10px 22px !important;
+        border: none !important;
+        color: #475569 !important;
     }
-    
     button[data-baseweb="tab"][aria-selected="true"] {
-        background-color: #ffffff !important; /* Blanco para activa */
-        border-top: 3px solid #ef4444 !important; /* Línea roja superior */
-        font-weight: bold !important;
+        background-color: #ffffff !important;
+        border-top: 3px solid #ef4444 !important;
         color: #ef4444 !important;
+        font-weight: 700 !important;
+        box-shadow: 0 -2px 6px rgba(15, 23, 42, 0.04);
     }
-
     button[data-baseweb="tab"] p {
-        font-size: 16px !important; /* Texto más grande y legible */
+        font-size: 14px !important;
+        margin: 0 !important;
     }
-    /* ---------------------------------- */
 
-    #MainMenu, footer, header {visibility: hidden;}
+    /* Tabla del carrito */
+    .cart-header {
+        background-color: #1e293b;
+        color: #f8fafc;
+        font-weight: 600;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        padding: 8px 10px;
+        border-radius: 8px 8px 0 0;
+        text-transform: uppercase;
+    }
+    .cart-row {
+        background-color: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 10px;
+        font-size: 13px;
+        color: #334155;
+        display: flex;
+        align-items: center;
+    }
+    .badge-code {
+        background-color: #eff6ff;
+        color: #1d4ed8;
+        font-weight: 600;
+        font-size: 11px;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-family: monospace;
+    }
+    .badge-motivo {
+        background-color: #fef3c7;
+        color: #b45309;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 6px;
+        margin-left: 6px;
+    }
     </style>
-    """, unsafe_allow_html=True)
+""", unsafe_allow_html=True)
 
 # 2. FUNCIONES DE VALIDACIÓN Y AUDITORÍA
 def registrar_log(usuario, dni, evento, seccion="-", detalle="-"):
@@ -256,7 +378,6 @@ def cambiar_seccion(nueva):
         st.session_state.carrito = []
         st.session_state.seccion = nueva
 
-# (Tu diccionario de PERMISOS se mantiene igual aquí...)
 PERMISOS = {
     "Materiales": ["3333333", "38554268", "32371906", "36022368", "34556566", "42617418", "34212405", "31774155", "94715302", "44459597", "40777756", "29629690", "94061021", "38327668", "47313851", "44936692", "38671809", "27495236", "95779510", "36166972", "22543919", "39714269", "29007778", "31190690", "31258107", "44824204", "37015165", "25627805", "39964904", "31891314", "36568053", "42375056", "35801260", "40720659", "39515561", "41779740", "25897847", "41917064", "37345461", "33915674", "95859981", "40760155", "42013818", "43180923", "40236186", "24768515", "42147984", "42024623", "42248492", "28764673", "42623700"],
     "Herramientas": ["3333333", "38554268", "32371906", "36022368", "34556566", "42617418", "34212405", "31774155", "94715302", "44459597", "40777756", "29629690", "94061021", "38327668", "47313851", "44936692", "38671809", "27495236", "95779510", "36166972", "22543919", "39714269", "29007778", "31190690", "31258107", "44824204", "37015165", "25627805", "39964904", "31891314", "36568053", "42375056", "35801260", "40720659", "39515561", "41779740", "25897847", "41917064", "37345461", "33915674", "95859981", "40760155", "42013818", "43180923", "40236186", "24768515", "42147984", "42024623", "42248492", "28764673", "42623700"],
@@ -269,8 +390,22 @@ dni_actual = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
 nombre_completo = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
 if st.session_state.seccion == "Menu":
-    st.title("🏢 MENU")
-    st.info(f"Sesión iniciada: **{nombre_completo}**")
+    horario_ok = es_horario_permitido()
+    badge_html = (
+        '<span class="status-badge">● Materiales: Abierto</span>'
+        if horario_ok
+        else '<span class="status-badge closed">● Materiales: Cerrado (7 a 15 hs)</span>'
+    )
+
+    st.markdown(f"""
+        <div class="app-header">
+            <div>
+                <h2>🏢 SGM — Gestión de Pedidos</h2>
+                <p>Sesión activa: <strong>{nombre_completo}</strong> · DNI {dni_actual}</p>
+            </div>
+            <div>{badge_html}</div>
+        </div>
+    """, unsafe_allow_html=True)
     
     accesos_reales = [sector for sector, dnis in PERMISOS.items() if dni_actual in dnis]
 
@@ -288,7 +423,6 @@ if st.session_state.seccion == "Menu":
                         if st.button("🧼\nLIMPIEZA", use_container_width=True): cambiar_seccion("Insumos_Limpieza"); st.rerun()
                     elif sector == "Materiales":
                         try:
-                            # Aquí estaba el error de espacios:
                             df_auth = conn.read(worksheet="Autorizaciones", ttl=0, show_spinner=False).dropna(how='all')
                             autorizado = False
                             for _, row in df_auth.iterrows():
@@ -296,7 +430,7 @@ if st.session_state.seccion == "Menu":
                                     autorizado = True
                                     break
                             
-                            if not es_horario_permitido(): 
+                            if not horario_ok: 
                                 st.button("🔒\nMAT. (Horario)", disabled=True, use_container_width=True)
                             elif not autorizado: 
                                 st.button("🚫\nMAT. (Bloqueado)", disabled=True, use_container_width=True)
@@ -479,30 +613,36 @@ with tab1:
 
 with tab2:
     if not st.session_state.carrito:
-        st.info("Resumen vacío.")
+        st.info("🛒 Tu resumen está vacío. Agregá artículos desde la pestaña **REGISTRAR**.")
     else:
-        # Encabezados de la tabla
-        h1, h2, h3, h4 = st.columns([0.7, 1.2, 5.5, 0.6])
-        h1.markdown('<div class="header-box">CT</div>', unsafe_allow_html=True)
-        h2.markdown('<div class="header-box">COD</div>', unsafe_allow_html=True)
-        h3.markdown('<div class="header-box">DESCRIPCIÓN</div>', unsafe_allow_html=True)
-        h4.markdown('<div class="header-box">.</div>', unsafe_allow_html=True)
-        
-        # Renderizado del carrito actual
+        total_unidades = sum(item["Cantidad"] for item in st.session_state.carrito)
+        m1, m2 = st.columns(2)
+        m1.metric("Artículos distintos", len(st.session_state.carrito))
+        m2.metric("Unidades totales", total_unidades)
+
+        st.markdown('<div class="cart-header">Resumen del pedido</div>', unsafe_allow_html=True)
+
         for idx, item in enumerate(st.session_state.carrito):
-            r1, r2, r3, r4 = st.columns([0.7, 1.2, 5.5, 0.6])
-            r1.markdown(f'<div class="cell-data" style="text-align:center; padding-top:5px;">{item["Cantidad"]}</div>', unsafe_allow_html=True)
-            r2.markdown(f'<div class="cell-data" style="color:blue; padding-top:5px;">{item["Codigo"]}</div>', unsafe_allow_html=True)
-            m_txt = f" - <span style='color:orange;'>{item['Motivo']}</span>" if item['Motivo'] else ""
-            r3.markdown(f'<div class="cell-data" style="padding-top:5px;">{item["Articulo"]}{m_txt}</div>', unsafe_allow_html=True)
-            if r4.button("❌", key=f"del_{idx}", use_container_width=True):
+            c_qty, c_info, c_del = st.columns([0.9, 6.3, 0.8])
+            c_qty.markdown(
+                f'<div class="cart-row" style="justify-content:center; font-weight:700;">x{item["Cantidad"]}</div>',
+                unsafe_allow_html=True
+            )
+            cod_html = f'<span class="badge-code">{item["Codigo"]}</span> ' if item["Codigo"] else ""
+            mot_html = f'<span class="badge-motivo">{item["Motivo"]}</span>' if item["Motivo"] else ""
+            c_info.markdown(
+                f'<div class="cart-row">{cod_html}{item["Articulo"]}{mot_html}</div>',
+                unsafe_allow_html=True
+            )
+            if c_del.button("🗑️", key=f"del_{idx}", use_container_width=True):
                 st.session_state.carrito.pop(idx)
                 st.rerun()
-        
-        st.divider()
 
-        # BOTÓN DE ENVÍO FINAL
-        if st.button("🚀 ENVIAR PEDIDO FINAL", use_container_width=True):
+        st.write("")
+        if st.button("🚀 ENVIAR PEDIDO FINAL", type="primary", use_container_width=True):
+         
+
+        
             if not st.session_state.carrito:
                 st.error("El carrito está vacío.")
             else:
