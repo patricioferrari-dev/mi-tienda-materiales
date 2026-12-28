@@ -688,7 +688,7 @@ if st.session_state.seccion == "MisPedidos":
         <div class="app-header" style="padding: 14px 18px; margin-bottom: 14px;">
             <div>
                 <h2 style="font-size: 19px;">📋 Mis Últimos 3 Pedidos</h2>
-                <p>Historial reciente de tus envíos</p>
+                <p>Historial reciente agrupado por envío</p>
             </div>
         </div>
     """, unsafe_allow_html=True)
@@ -717,29 +717,47 @@ if st.session_state.seccion == "MisPedidos":
                 if mis_ped.empty:
                     st.info("Todavía no registrás pedidos enviados con tu DNI.")
                 else:
-                    # Tomamos los últimos 3 enviados (del más reciente al más antiguo)
-                    ultimos_3 = mis_ped.tail(3).iloc[::-1]
+                    # Creamos una clave de agrupación por fecha y hora (hasta el minuto: DD/MM/YYYY HH:MM)
+                    mis_ped['_fecha_str'] = mis_ped[col_fecha].astype(str).str.strip()
+                    mis_ped['_grupo'] = mis_ped['_fecha_str'].str.slice(0, 16)
 
-                    for _, row in ultimos_3.iterrows():
-                        fecha_txt = str(row.get(col_fecha, "-")).strip()
-                        art_txt = str(row.get(col_art, "Sin detalle")).strip() if col_art else "Sin detalle"
-                        cant_txt = str(row.get(col_cant, "1")).replace(".0", "").strip() if col_cant else "1"
-                        sec_txt = str(row.get(col_sec, "")).strip() if col_sec else ""
-                        cod_txt = str(row.get(col_cod, "")).replace(".0", "").strip() if col_cod else ""
-                        est_txt = str(row.get(col_est, "")).strip() if col_est else ""
+                    # Orden de aparición (de los últimos 3 envíos, del más reciente al más antiguo)
+                    grupos_unicos = list(dict.fromkeys(mis_ped['_grupo'].tolist()))
+                    ultimos_3_grupos = grupos_unicos[-3:][::-1]
 
-                        cod_html = f'<span class="badge-code">{cod_txt}</span> ' if cod_txt and cod_txt.lower() != "nan" else ""
+                    for grupo in ultimos_3_grupos:
+                        df_grupo = mis_ped[mis_ped['_grupo'] == grupo]
+                        primera = df_grupo.iloc[0]
+
+                        fecha_txt = str(primera.get(col_fecha, grupo)).strip()
+                        sec_txt = str(primera.get(col_sec, "")).strip() if col_sec else ""
+                        est_txt = str(primera.get(col_est, "")).strip() if col_est else ""
+
                         sec_html = f'<span class="badge-motivo">{sec_txt}</span>' if sec_txt and sec_txt.lower() != "nan" else ""
-                        est_html = f'<div style="font-size: 11px; color: #0f766e; font-weight: 600; margin-top: 4px;">Estado: {est_txt}</div>' if est_txt and est_txt.lower() != "nan" else ""
+                        est_html = f'<span style="font-size: 11px; color: #0f766e; font-weight: 600; margin-left: 6px;">· {est_txt}</span>' if est_txt and est_txt.lower() != "nan" else ""
+
+                        # Armamos la lista de ítems de ese envío
+                        items_html = ""
+                        for _, row in df_grupo.iterrows():
+                            art_txt = str(row.get(col_art, "Sin detalle")).strip() if col_art else "Sin detalle"
+                            cant_txt = str(row.get(col_cant, "1")).replace(".0", "").strip() if col_cant else "1"
+                            cod_txt = str(row.get(col_cod, "")).replace(".0", "").strip() if col_cod else ""
+                            cod_html = f'<span class="badge-code">{cod_txt}</span> ' if cod_txt and cod_txt.lower() != "nan" else ""
+
+                            items_html += (
+                                '<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-top:1px solid #f1f5f9;">'
+                                f'<div style="font-size:13px; color:#1e293b; font-weight:500; padding-right:10px;">{cod_html}{art_txt}</div>'
+                                f'<div style="background:#eff6ff; color:#1d4ed8; font-weight:700; font-size:13px; padding:3px 10px; border-radius:8px; white-space:nowrap;">x{cant_txt}</div>'
+                                '</div>'
+                            )
 
                         html_card = (
-                            '<div class="cart-row" style="justify-content: space-between; border-radius: 10px; margin-bottom: 8px; border: 1px solid #e2e8f0; padding: 12px 14px;">'
-                            '<div style="padding-right: 10px;">'
-                            f'<div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">🕒 {fecha_txt} {sec_html}</div>'
-                            f'<div style="font-size: 13px; color: #1e293b; font-weight: 600;">{cod_html}{art_txt}</div>'
-                            f'{est_html}'
+                            '<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:12px 14px; margin-bottom:10px; box-shadow:0 1px 2px rgba(15,23,42,0.04);">'
+                            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">'
+                            f'<div style="font-size:12px; color:#64748b; font-weight:600;">🕒 {fecha_txt} {sec_html}{est_html}</div>'
+                            f'<div style="font-size:11px; color:#64748b;">{len(df_grupo)} ítems</div>'
                             '</div>'
-                            f'<div style="background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 15px; padding: 6px 12px; border-radius: 8px; white-space: nowrap;">x{cant_txt}</div>'
+                            f'{items_html}'
                             '</div>'
                         )
                         st.markdown(html_card, unsafe_allow_html=True)
