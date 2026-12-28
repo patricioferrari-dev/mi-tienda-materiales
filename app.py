@@ -590,6 +590,7 @@ if st.session_state.seccion == "Menu":
     if not accesos_reales:
         st.warning("⚠️ Sin permisos asignados.")
     else:
+        st.markdown('<div class="section-label">Sectores de pedido</div>', unsafe_allow_html=True)
         filas = [accesos_reales[i:i + 3] for i in range(0, len(accesos_reales), 3)]
         for fila in filas:
             cols = st.columns(3)
@@ -638,21 +639,29 @@ if st.session_state.seccion == "Menu":
                     elif sector == "Indumentaria":
                         if st.button("👕\nINDUMENTARIA", use_container_width=True): cambiar_seccion("Indumentaria"); st.rerun()
 
+    st.divider()
+    st.markdown('<div class="section-label">Consultas</div>', unsafe_allow_html=True)
+    col_c1, col_c2 = st.columns(2)
+    with col_c1:
+        if st.button("📦\nMI STOCK ACTUAL", use_container_width=True):
+            cambiar_seccion("MiStock")
+            st.rerun()
+    with col_c2:
+        if st.button("📋\nMIS ÚLTIMOS 3 PEDIDOS", use_container_width=True):
+            cambiar_seccion("MisPedidos")
+            st.rerun()
+
     ADMINS = ["3333333"]  # Agregá acá otros DNIs si necesitás más admins
 
     if dni_actual in ADMINS:
         st.divider()
+        st.markdown('<div class="section-label">Administración</div>', unsafe_allow_html=True)
         if st.button("⚙️\nPANEL ADMIN", use_container_width=True):
             cambiar_seccion("Admin")
             st.rerun()
-            
-    st.divider()
-    if st.button("📦\nMI STOCK ACTUAL", use_container_width=True):
-        cambiar_seccion("MiStock")
-        st.rerun()
         
     st.divider()
-    if st.button("Cerrar Sesión"):
+    if st.button("Cerrar Sesión", use_container_width=True):
         st.session_state.clear()
         st.rerun()
     st.stop()
