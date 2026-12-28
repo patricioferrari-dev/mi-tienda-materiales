@@ -29,8 +29,19 @@ st.markdown("""
         padding-bottom: 3rem;
     }
 
-    /* Ocultar chrome de Streamlit */
-    #MainMenu, footer, header { visibility: hidden; }
+    /* Ocultar el badge "Hosted with Streamlit" (corona roja), barra y botón Manage app */
+    [data-testid="stToolbar"],
+    [data-testid="stDecoration"],
+    [data-testid="stStatusWidget"],
+    [data-testid="manage-app-button"],
+    .viewerBadge_container__r5tak,
+    .viewerBadge_link__qRIco,
+    footer,
+    header,
+    #MainMenu {
+        visibility: hidden !important;
+        display: none !important;
+    }
 
     /* Etiqueta de sección */
     .section-label {
