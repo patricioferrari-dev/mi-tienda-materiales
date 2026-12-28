@@ -278,6 +278,11 @@ if st.session_state.seccion == "Menu":
                         if st.button("👕\nINDUMENTARIA", use_container_width=True): cambiar_seccion("Indumentaria"); st.rerun()
 
     st.divider()
+    if st.button("📦\nMI STOCK ACTUAL", use_container_width=True):
+        cambiar_seccion("MiStock")
+        st.rerun()
+        
+    st.divider()
     if st.button("Cerrar Sesión"):
         st.session_state.autenticado = False
         st.rerun()
