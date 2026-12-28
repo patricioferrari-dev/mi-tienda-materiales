@@ -424,8 +424,9 @@ try:
         email_log = str(st.session_state.datos_usuario.get('Email', '')).strip().lower()
         nom_log = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
-        # Contamos una sola vez por sesión los LOGIN_EXITOSO por DNI o por Email
-        if 'total_logins_usuario' not in st.session_state:
+        # Leemos Logs una sola vez por sesión para contar cuántas veces vio cada aviso
+        if 'conteo_avisos_user' not in st.session_state:
+            st.session_state.conteo_avisos_user = {}
             try:
                 df_logs = conn.read(worksheet="Logs", ttl=0).dropna(how='all')
                 id_raw = df_logs['DNI'].astype(str).str.strip().str.lower()
@@ -436,30 +437,40 @@ try:
                 else:
                     es_usuario = (id_dni == dni_log)
 
-                es_login = df_logs['Evento'].astype(str).str.strip().str.upper() == 'LOGIN_EXITOSO'
-                st.session_state.total_logins_usuario = int((es_usuario & es_login).sum())
-            except Exception as e:
-                st.session_state.total_logins_usuario = 1
+                es_aviso = df_logs['Evento'].astype(str).str.strip().str.upper() == 'AVISO_LEIDO'
+                df_user_avisos = df_logs[es_usuario & es_aviso]
 
-        total_logins = st.session_state.total_logins_usuario
+                for _, fila_a in df_aviso.iterrows():
+                    id_a = str(fila_a.get('ID_Aviso', '')).strip()
+                    if id_a:
+                        # Contamos cuántas veces aparece "ID: AV1" en la columna Detalle
+                        veces = df_user_avisos['Detalle'].astype(str).str.contains(
+                            f"ID: {id_a}", na=False, regex=False
+                        ).sum()
+                        st.session_state.conteo_avisos_user[id_a] = int(veces)
+            except Exception:
+                pass
 
         for _, fila_aviso in df_aviso.iterrows():
             activo = str(fila_aviso.get('Activo', '')).strip().upper()
             id_aviso = str(fila_aviso.get('ID_Aviso', '')).strip()
             texto_aviso = str(fila_aviso.get('Mensaje', '')).strip()
 
-            # Leemos "Cada_N_Inicios" (vacío o 1 = sale siempre)
-            raw_freq = fila_aviso.get('Cada_N_Inicios', 1)
+            # Leemos el límite desde la columna Cada_N_Inicios (ej: 50)
+            raw_limite = fila_aviso.get('Cada_N_Inicios', 1)
             try:
-                cada_n = int(float(raw_freq)) if pd.notna(raw_freq) and str(raw_freq).strip() != "" else 1
-                if cada_n < 1:
-                    cada_n = 1
+                limite_veces = int(float(raw_limite)) if pd.notna(raw_limite) and str(raw_limite).strip() != "" else 1
             except Exception:
-                cada_n = 1
+                limite_veces = 1
 
-            toca_mostrar = (total_logins > 0) and (total_logins % cada_n == 0)
+            veces_leido = st.session_state.conteo_avisos_user.get(id_aviso, 0)
 
-            if activo == "SI" and texto_aviso and toca_mostrar and id_aviso not in st.session_state.avisos_leidos:
+            if (
+                activo == "SI"
+                and texto_aviso
+                and veces_leido < limite_veces
+                and id_aviso not in st.session_state.avisos_leidos
+            ):
                 st.markdown(f"""
                     <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 12px; padding: 22px; margin-top: 20px; text-align: center;">
                         <h2 style="color: #b91c1c; margin-top: 0;">⚠️ AVISO IMPORTANTE</h2>
@@ -470,7 +481,8 @@ try:
                 st.write("")
                 if st.button("✅ HE LEÍDO Y ENTENDIDO EL AVISO", key=f"btn_aviso_{id_aviso}", use_container_width=True, type="primary"):
                     st.session_state.avisos_leidos.add(id_aviso)
-                    registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso} (Login #{total_logins})")
+                    st.session_state.conteo_avisos_user[id_aviso] = veces_leido + 1
+                    registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso} ({veces_leido + 1}/{limite_veces})")
                     st.rerun()
 
                 st.stop()
