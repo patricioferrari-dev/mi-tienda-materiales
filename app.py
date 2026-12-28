@@ -457,7 +457,9 @@ try:
 
             # Filtramos por DNI_Destino (vacío o TODOS = para todos)
             raw_destino = fila_aviso.get('DNI_Destino', '')
-            if pd.isna(raw_destino) or str(raw_destino).strip() == "" or str(raw_destino).strip().upper() == "TODOS":
+            es_personal = not (pd.isna(raw_destino) or str(raw_destino).strip().upper() in ["", "TODOS"])
+
+            if not es_personal:
                 es_para_mi = True
             else:
                 dnis_destino = [limpiar_dni(d) for d in str(raw_destino).split(',') if d.strip()]
@@ -479,10 +481,35 @@ try:
                 and veces_leido < limite_veces
                 and id_aviso not in st.session_state.avisos_leidos
             ):
-                titulo = "📩 MENSAJE PERSONAL" if not (pd.isna(raw_destino) or str(raw_destino).strip() in ["", "TODOS"]) else "⚠️ AVISO IMPORTANTE"
+                if es_personal:
+                    titulo = "📩 MENSAJE PERSONAL"
+                    bg_color = "#eff6ff"
+                    border_color = "#3b82f6"
+                    title_color = "#1d4ed8"
+                    badge_sub = f'<div style="display:inline-block; background:#dbeafe; color:#1e40af; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; margin-bottom:10px;">Solo para DNI {dni_log}</div>'
+                    # Cambia el botón primario a azul únicamente en esta pantalla
+                    st.markdown("""
+                        <style>
+                        div.stButton > button[kind="primary"] {
+                            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+                            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25) !important;
+                        }
+                        div.stButton > button[kind="primary"]:hover {
+                            box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35) !important;
+                        }
+                        </style>
+                    """, unsafe_allow_html=True)
+                else:
+                    titulo = "⚠️ AVISO IMPORTANTE"
+                    bg_color = "#fee2e2"
+                    border_color = "#ef4444"
+                    title_color = "#b91c1c"
+                    badge_sub = ""
+
                 st.markdown(f"""
-                    <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 12px; padding: 22px; margin-top: 20px; text-align: center;">
-                        <h2 style="color: #b91c1c; margin-top: 0;">{titulo}</h2>
+                    <div style="background-color: {bg_color}; border: 2px solid {border_color}; border-radius: 14px; padding: 24px 20px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">
+                        {badge_sub}
+                        <h2 style="color: {title_color}; margin: 0 0 10px 0;">{titulo}</h2>
                         <p style="font-size: 16px; color: #1e293b; font-weight: 500; margin-bottom: 0;">{texto_aviso}</p>
                     </div>
                 """, unsafe_allow_html=True)
