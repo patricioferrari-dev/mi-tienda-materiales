@@ -660,7 +660,7 @@ if st.session_state.seccion == "Admin":
 
     with tab_a1:
         try:
-            df_auth = conn.read(worksheet="Autorizaciones", ttl=0).dropna(how='all')
+            df_auth = conn.read(worksheet="Autorizaciones", ttl=60).dropna(how='all')
             df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
             
             lista_dnis = df_auth['DNI'].tolist()
@@ -689,7 +689,7 @@ if st.session_state.seccion == "Admin":
 
     with tab_a2:
         try:
-            df_db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
+            df_db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
             df_db['DNI'] = df_db['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
 
             opciones_tec = [
