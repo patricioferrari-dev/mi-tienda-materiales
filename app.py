@@ -319,8 +319,8 @@ if not st.session_state.autenticado:
                     st.error("⚠️ Las contraseñas no coinciden.")
                 else:
                     with st.spinner("Actualizando base de datos..."):
-                        # Leemos la base de datos
-                        df_db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
+                        # Leemos la base de datos fresca antes de actualizar
+                        df_db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
                         
                         # --- LIMPIEZA DE DECIMALES (.0) Y CONVERSIÓN A TEXTO ---
                         for col in ['DNI', 'Celular', 'Contrasena']:
@@ -356,7 +356,7 @@ if not st.session_state.autenticado:
         with st.form("form_padron"):
             dni_input = st.text_input("DNI (Sin puntos):").strip().replace(".", "")
             if st.form_submit_button("VERIFICAR PADRÓN"):
-                df_db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
+                df_db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
                 encontrado = False
                 for _, row in df_db.iterrows():
                     if limpiar_dni(row['DNI']) == dni_input:
@@ -382,7 +382,7 @@ if not st.session_state.autenticado:
         c1, c2 = st.columns(2)
         
         if c1.button("Ingresar", use_container_width=True):
-            db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
+            db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
             user_match = None
             
             # Buscamos coincidencia por Email o DNI
