@@ -581,24 +581,34 @@ if st.session_state.seccion == "Menu":
                         try:
                             df_auth = conn.read(worksheet="Autorizaciones", ttl=60, show_spinner=False).dropna(how='all')
                             tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
-                            hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
+                            ahora_ba = datetime.now(tz_ba)
+                            hoy_str = ahora_ba.strftime("%d/%m/%Y")
+
                             autorizado = False
+                            tiene_extra_hoy = False
+
                             for _, row in df_auth.iterrows():
                                 if limpiar_dni(row['DNI']) == dni_actual:
                                     estado_raw = str(row.get('Estado', '')).strip().lower()
-                                    if estado_raw == "ok" or (estado_raw.startswith("bloqueado_") and not estado_raw.endswith(hoy_str)):
+                                    if estado_raw == f"extra_{hoy_str}":
+                                        autorizado = True
+                                        tiene_extra_hoy = True
+                                    elif estado_raw == "ok" or (estado_raw.startswith("bloqueado_") and not estado_raw.endswith(hoy_str)):
                                         autorizado = True
                                     break
-                            
-                            if not horario_ok: 
+
+                            # Si tiene pase extra hoy, puede entrar hasta las 16:00 hs (hora < 16)
+                            horario_efectivo = (ahora_ba.hour < 16) if tiene_extra_hoy else horario_ok
+
+                            if not horario_efectivo:
                                 st.button("🔒\nMAT. (Horario)", disabled=True, use_container_width=True)
-                            elif not autorizado: 
+                            elif not autorizado:
                                 st.button("🚫\nMAT. (Bloqueado)", disabled=True, use_container_width=True)
                             else:
-                                if st.button("📦\nMATERIALES", use_container_width=True): 
+                                if st.button("📦\nMATERIALES", use_container_width=True):
                                     cambiar_seccion("Materiales")
                                     st.rerun()
-                        except Exception as e: 
+                        except Exception as e:
                             st.error(f"Error en Autorizaciones: {e}")
                     
                     elif sector == "Herramientas":
@@ -624,7 +634,6 @@ if st.session_state.seccion == "Menu":
         st.session_state.clear()
         st.rerun()
     st.stop()
-
 # 6. PANEL DE CARGA (REEMPLAZO COMPLETO)
 # Creamos dos columnas para los botones de navegación y salida
 col_nav, col_exit = st.columns([1, 1])
@@ -669,11 +678,13 @@ if st.session_state.seccion == "Admin":
             st.info(f"Estado actual: **{estado_actual}**")
 
             c1, c2 = st.columns(2)
-            if c1.button("✅ Habilitar (ok)", use_container_width=True):
-                df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "ok"
+            if c1.button("✅ Habilitar (extra hoy hasta 16 hs)", use_container_width=True):
+                tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
+                df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = f"extra_{hoy_str}"
                 conn.update(worksheet="Autorizaciones", data=df_auth)
                 st.cache_data.clear()
-                st.success(f"DNI {dni_sel} habilitado.")
+                st.success(f"DNI {dni_sel} habilitado hasta las 16:00 hs de hoy.")
                 time.sleep(1)
                 st.rerun()
 
