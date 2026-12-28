@@ -214,6 +214,36 @@ if not st.session_state.autenticado:
             st.session_state.modo_registro = True
             st.rerun()
     st.stop()
+# --- 4.5. AVISO OBLIGATORIO DESDE GOOGLE SHEETS ---
+try:
+    df_aviso = conn.read(worksheet="Avisos", ttl=0).dropna(how='all')
+    if not df_aviso.empty:
+        fila_aviso = df_aviso.iloc[0]
+        activo = str(fila_aviso.get('Activo', '')).strip().upper()
+        id_aviso = str(fila_aviso.get('ID_Aviso', '')).strip()
+        texto_aviso = str(fila_aviso.get('Mensaje', '')).strip()
+
+        # Si está activo y el usuario todavía no confirmó este ID en esta sesión
+        if activo == "SI" and texto_aviso and st.session_state.get('aviso_leido') != id_aviso:
+            st.markdown(f"""
+                <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 10px; padding: 25px; margin-top: 20px; text-align: center;">
+                    <h2 style="color: #b91c1c; margin-top: 0;">⚠️ AVISO IMPORTANTE</h2>
+                    <p style="font-size: 18px; color: #1e293b; font-weight: 500;">{texto_aviso}</p>
+                </div>
+            """, unsafe_allow_html=True)
+            
+            st.write("") # Espacio
+            if st.button("✅ HE LEÍDO Y ENTENDIDO EL AVISO", use_container_width=True, type="primary"):
+                st.session_state.aviso_leido = id_aviso
+                # Opcional: deja registro en tu hoja Logs de quién lo leyó y a qué hora
+                dni_log = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
+                nom_log = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
+                registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso}")
+                st.rerun()
+            
+            st.stop() # <-- ESTO IMPIDE QUE VEAN EL MENÚ HASTA QUE APRIETEN EL BOTÓN
+except Exception:
+    pass
 
 # 5. MENÚ PRINCIPAL
 def cambiar_seccion(nueva):
