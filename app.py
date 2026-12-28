@@ -32,6 +32,16 @@ st.markdown("""
     /* Ocultar chrome de Streamlit */
     #MainMenu, footer, header { visibility: hidden; }
 
+    /* Etiqueta de sección */
+    .section-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #64748b;
+        text-transform: uppercase;
+        margin: 4px 0 10px 4px;
+    }
+
     /* Tarjeta de Login y Formularios */
     [data-testid="stForm"] {
         background-color: #ffffff;
@@ -43,13 +53,19 @@ st.markdown("""
 
     /* Botones generales con efecto hover */
     div.stButton > button {
+        min-height: 54px;
         border-radius: 10px;
+        font-size: 14px;
         font-weight: 600;
         border: 1px solid #cbd5e1;
         background-color: #ffffff;
         color: #1e293b;
         transition: all 0.18s ease-in-out;
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
     }
 
     div.stButton > button:hover {
@@ -57,6 +73,15 @@ st.markdown("""
         color: #2563eb;
         transform: translateY(-2px);
         box-shadow: 0 6px 14px rgba(37, 99, 235, 0.12);
+    }
+
+    /* Botón deshabilitado más prolijo */
+    div.stButton > button:disabled {
+        background-color: #f8fafc !important;
+        color: #94a3b8 !important;
+        border: 1px dashed #cbd5e1 !important;
+        box-shadow: none !important;
+        transform: none !important;
     }
 
     /* Botón primario (type="primary") */
@@ -104,6 +129,7 @@ st.markdown("""
         border-radius: 999px;
         font-size: 12px;
         font-weight: 600;
+        white-space: nowrap;
     }
     .status-badge.closed {
         background-color: rgba(239, 68, 68, 0.18);
@@ -111,7 +137,7 @@ st.markdown("""
         border-color: rgba(248, 113, 113, 0.4);
     }
 
-    /* Tabs modernas tipo "pill / underline" */
+    /* Tabs modernas */
     button[data-baseweb="tab"] {
         background-color: #e2e8f0 !important;
         border-radius: 10px 10px 0 0 !important;
@@ -169,6 +195,46 @@ st.markdown("""
         padding: 2px 7px;
         border-radius: 6px;
         margin-left: 6px;
+    }
+
+    /* Optimizaciones para celular (Mobile First) */
+    @media (max-width: 640px) {
+        .block-container {
+            padding-left: 0.9rem !important;
+            padding-right: 0.9rem !important;
+            padding-top: 0.8rem !important;
+            padding-bottom: 1.5rem !important;
+        }
+
+        .app-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            margin-bottom: 14px;
+        }
+        .app-header h2 {
+            font-size: 18px !important;
+        }
+        .app-header p {
+            font-size: 12px !important;
+        }
+
+        div.stButton > button {
+            min-height: 52px !important;
+            font-size: 14px !important;
+            flex-direction: row !important;
+            gap: 8px !important;
+            border-radius: 10px !important;
+        }
+
+        button[data-baseweb="tab"] {
+            padding: 10px 14px !important;
+        }
+        button[data-baseweb="tab"] p {
+            font-size: 13px !important;
+        }
     }
     </style>
 """, unsafe_allow_html=True)
