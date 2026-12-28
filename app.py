@@ -570,7 +570,7 @@ if st.session_state.seccion == "Menu":
         
     st.divider()
     if st.button("Cerrar Sesión"):
-        st.session_state.autenticado = False
+        st.session_state.clear()
         st.rerun()
     st.stop()
 
@@ -585,8 +585,7 @@ with col_nav:
 
 with col_exit:
     if st.button("🚪 Cerrar Sesión", use_container_width=True):
-        st.session_state.autenticado = False
-        st.session_state.datos_usuario = None
+        st.session_state.clear()
         st.rerun()
 
 if st.session_state.seccion != "MiStock":
