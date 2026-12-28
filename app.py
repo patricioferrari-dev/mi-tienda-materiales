@@ -311,6 +311,11 @@ def leer_avisos():
 def leer_stock():
     return conn.read(worksheet="Stock_Actual", ttl=0).dropna(how='all')
 
+@st.cache_data(ttl=300, show_spinner=False)
+def leer_pedidos():
+    # Cambiá "Respuestas de formulario 1" por el nombre exacto de tu pestaña en Google Sheets si es distinto
+    return conn.read(worksheet="Respuestas de formulario 1", ttl=0).dropna(how='all')
+
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
     if st.session_state.reestablecer:
