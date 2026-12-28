@@ -348,6 +348,28 @@ listas = {
     "Insumos_Limpieza": ["BOLSON HIGIENICO", "BOLSA RESIDUO 100x110", "DESODORANTE PISOS FLORES DE PRIMAVERA 5L", "JABON LIQUIDO 5L", "LAVANDINA CONCENTRADA 5L", "ESPONJA MORTIMER CUADRICULADA", "DESODORANTE DE AMBIENTE EN AEROSOL", "PASTILLA INODORO", "TOALLA INTERCALADAS 20X24CM MANO", "LUSTRAMUEBLES", "FRANELA", "REJILLA", "GUANTES GRANDES N°10", "BOLSA RESIDUO 50x70", "VALLERINA", "CIF BAÑO POWER CREAM GATILLO", "Limpiador Liquido Desinfectante Lysoform", "Mata Cucarachas", "Trapo de Piso", "Mopa", "Secador de piso + Palo mediano"],
 }
 items = listas.get(st.session_state.seccion, [])
+# --- PANTALLA: SOLO LECTURA DEL STOCK ACTUAL DEL TÉCNICO ---
+if st.session_state.seccion == "MiStock":
+    st.subheader("📦 Mi Stock Actual")
+    
+    try:
+        df_stock = conn.read(worksheet="Stock_Actual", ttl=0).dropna(how='all')
+        df_stock['DNI'] = df_stock['DNI'].apply(limpiar_dni)
+        mi_stock = df_stock[df_stock['DNI'] == dni_actual].copy()
+    except Exception as e:
+        st.error(f"Error al leer Stock_Actual: {e}")
+        st.stop()
+        
+    if mi_stock.empty:
+        st.info("No tenés stock asignado cargado en el sistema.")
+    else:
+        cols_mostrar = ["Sector", "Codigo", "Articulo", "Stock_Sistema", "Ultima_Actualizacion"]
+        mi_stock = mi_stock[cols_mostrar].rename(columns={
+            "Stock_Sistema": "Cantidad",
+            "Ultima_Actualizacion": "Actualizado"
+        })
+        st.dataframe(mi_stock, use_container_width=True, hide_index=True)
+    st.stop()
 
 # Uso de TABS con el CSS aplicado arriba
 tab1, tab2 = st.tabs(["📝 REGISTRAR", "📋 RESUMEN"])
