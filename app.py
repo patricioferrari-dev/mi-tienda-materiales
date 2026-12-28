@@ -489,16 +489,16 @@ try:
                     badge_sub = f'<div style="display:inline-block; background:#dbeafe; color:#1e40af; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; margin-bottom:10px;">Solo para DNI {dni_log}</div>'
                     # Cambia el botón primario a azul únicamente en esta pantalla
                     st.markdown("""
-                        <style>
-                        div.stButton > button[kind="primary"] {
-                            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
-                            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25) !important;
-                        }
-                        div.stButton > button[kind="primary"]:hover {
-                            box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35) !important;
-                        }
-                        </style>
-                    """, unsafe_allow_html=True)
+<style>
+div.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25) !important;
+}
+div.stButton > button[kind="primary"]:hover {
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35) !important;
+}
+</style>
+""", unsafe_allow_html=True)
                 else:
                     titulo = "⚠️ AVISO IMPORTANTE"
                     bg_color = "#fee2e2"
@@ -506,15 +506,15 @@ try:
                     title_color = "#b91c1c"
                     badge_sub = ""
 
-                st.markdown(f"""
-                    <div style="background-color: {bg_color}; border: 2px solid {border_color}; border-radius: 14px; padding: 22px 18px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">
-                        {badge_sub}
-                        <h3 style="color: {title_color}; margin: 0 0 14px 0; font-size: 19px; font-weight: 700;">{titulo}</h3>
-                        <div style="background-color: #ffffff; border: 1px solid {border_color}; border-radius: 10px; padding: 18px 16px;">
-                            <p style="font-size: 22px; color: #0f172a; font-weight: 700; margin: 0; line-height: 1.4;">{texto_aviso}</p>
-                        </div>
-                    </div>
-                """, unsafe_allow_html=True)
+                html_aviso = (
+                    f'<div style="background-color: {bg_color}; border: 2px solid {border_color}; border-radius: 14px; padding: 22px 18px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">'
+                    f'{badge_sub}'
+                    f'<h3 style="color: {title_color}; margin: 0 0 14px 0; font-size: 19px; font-weight: 700;">{titulo}</h3>'
+                    f'<div style="background-color: #ffffff; border: 1px solid {border_color}; border-radius: 10px; padding: 18px 16px;">'
+                    f'<p style="font-size: 22px; color: #0f172a; font-weight: 700; margin: 0; line-height: 1.4;">{texto_aviso}</p>'
+                    f'</div></div>'
+                )
+                st.markdown(html_aviso, unsafe_allow_html=True)
 
                 st.write("")
                 if st.button("✅ HE LEÍDO Y ENTENDIDO", key=f"btn_aviso_{id_aviso}", use_container_width=True, type="primary"):
