@@ -421,18 +421,20 @@ try:
             st.session_state.avisos_leidos = set()
 
         dni_log = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
+        email_log = str(st.session_state.datos_usuario.get('Email', '')).strip().lower()
         nom_log = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
-        # Contamos una sola vez por sesión cuántos LOGIN_EXITOSO tiene este DNI en Logs
+        # Contamos una sola vez por sesión los LOGIN_EXITOSO por DNI o por Email
         if 'total_logins_usuario' not in st.session_state:
             try:
                 df_logs = conn.read(worksheet="Logs", ttl=0).dropna(how='all')
-                df_logs['DNI_CLEAN'] = df_logs['DNI'].apply(limpiar_dni)
-                logins_user = df_logs[
-                    (df_logs['DNI_CLEAN'] == dni_log) &
-                    (df_logs['Evento'].astype(str).str.strip().str.upper() == 'LOGIN_EXITOSO')
-                ]
-                st.session_state.total_logins_usuario = len(logins_user)
+                id_raw = df_logs['DNI'].astype(str).str.strip().str.lower()
+                id_dni = df_logs['DNI'].apply(limpiar_dni)
+
+                es_usuario = (id_dni == dni_log) | (email_log != "" and id_raw == email_log)
+                es_login = df_logs['Evento'].astype(str).str.strip().str.upper() == 'LOGIN_EXITOSO'
+
+                st.session_state.total_logins_usuario = len(df_logs[es_usuario & es_login])
             except Exception:
                 st.session_state.total_logins_usuario = 1
 
@@ -443,7 +445,7 @@ try:
             id_aviso = str(fila_aviso.get('ID_Aviso', '')).strip()
             texto_aviso = str(fila_aviso.get('Mensaje', '')).strip()
 
-            # Leemos "Cada_N_Inicios" (si está vacío o mal escrito, por defecto es 1 = siempre)
+            # Leemos "Cada_N_Inicios" (vacío o 1 = sale siempre)
             raw_freq = fila_aviso.get('Cada_N_Inicios', 1)
             try:
                 cada_n = int(float(raw_freq)) if pd.notna(raw_freq) and str(raw_freq).strip() != "" else 1
@@ -452,7 +454,6 @@ try:
             except Exception:
                 cada_n = 1
 
-            # Verificamos si toca mostrarlo en este inicio de sesión
             toca_mostrar = (total_logins > 0) and (total_logins % cada_n == 0)
 
             if activo == "SI" and texto_aviso and toca_mostrar and id_aviso not in st.session_state.avisos_leidos:
