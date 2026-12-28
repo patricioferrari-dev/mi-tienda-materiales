@@ -606,6 +606,14 @@ if st.session_state.seccion == "Menu":
                     elif sector == "Indumentaria":
                         if st.button("👕\nINDUMENTARIA", use_container_width=True): cambiar_seccion("Indumentaria"); st.rerun()
 
+    ADMINS = ["3333333"]  # Agregá acá otros DNIs si necesitás más admins
+
+    if dni_actual in ADMINS:
+        st.divider()
+        if st.button("⚙️\nPANEL ADMIN", use_container_width=True):
+            cambiar_seccion("Admin")
+            st.rerun()
+            
     st.divider()
     if st.button("📦\nMI STOCK ACTUAL", use_container_width=True):
         cambiar_seccion("MiStock")
@@ -633,7 +641,73 @@ with col_exit:
 
 if st.session_state.seccion != "MiStock":
     st.subheader(f"📍 Sector: {st.session_state.seccion}")
+if st.session_state.seccion == "Admin":
+    ADMINS = ["3333333"]
+    if dni_actual not in ADMINS:
+        st.error("🚫 No tenés permisos para ver esta sección.")
+        st.stop()
 
+    st.markdown("""
+        <div class="app-header" style="padding: 14px 18px; margin-bottom: 14px;">
+            <div>
+                <h2 style="font-size: 19px;">⚙️ Panel de Administración</h2>
+                <p>Control de autorizaciones y contraseñas</p>
+            </div>
+        </div>
+    """, unsafe_allow_html=True)
+
+    tab_a1, tab_a2 = st.tabs(["🔓 AUTORIZACIONES", "🔑 RESETEAR CLAVE"])
+
+    with tab_a1:
+        try:
+            df_auth = conn.read(worksheet="Autorizaciones", ttl=0).dropna(how='all')
+            df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+            
+            lista_dnis = df_auth['DNI'].tolist()
+            dni_sel = st.selectbox("Seleccioná el DNI del técnico:", lista_dnis, key="adm_dni_auth")
+            estado_actual = df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'].values[0]
+            st.info(f"Estado actual: **{estado_actual}**")
+
+            c1, c2 = st.columns(2)
+            if c1.button("✅ Habilitar (ok)", use_container_width=True):
+                df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "ok"
+                conn.update(worksheet="Autorizaciones", data=df_auth)
+                st.success(f"DNI {dni_sel} habilitado.")
+                time.sleep(1)
+                st.rerun()
+
+            if c2.button("🚫 Bloquear", use_container_width=True):
+                df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "bloqueado"
+                conn.update(worksheet="Autorizaciones", data=df_auth)
+                st.warning(f"DNI {dni_sel} bloqueado.")
+                time.sleep(1)
+                st.rerun()
+        except Exception as e:
+            st.error(f"Error al leer Autorizaciones: {e}")
+
+    with tab_a2:
+        try:
+            df_db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
+            df_db['DNI'] = df_db['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+
+            opciones_tec = [
+                f"{row['DNI']} - {row.get('Nombre', '')} {row.get('Apellido', '')}"
+                for _, row in df_db.iterrows()
+            ]
+            tec_sel = st.selectbox("Seleccioná el técnico para blanquearle la clave:", opciones_tec, key="adm_tec_pass")
+            dni_reset = tec_sel.split(" - ")[0].strip()
+
+            st.caption("Al blanquearla, el técnico podrá entrar con su DNI en **Registrarme** y crear una contraseña nueva.")
+            if st.button("🧹 BLANQUEAR CONTRASEÑA", type="primary", use_container_width=True):
+                df_db.loc[df_db['DNI'] == dni_reset, 'Contrasena'] = ""
+                conn.update(worksheet="DB_Tecnicos", data=df_db)
+                registrar_log(nombre_completo, dni_actual, "ADMIN_RESET_CLAVE", "Admin", f"DNI reseteado: {dni_reset}")
+                st.success(f"✅ Contraseña blanqueada para DNI {dni_reset}.")
+        except Exception as e:
+            st.error(f"Error al leer DB_Tecnicos: {e}")
+
+    st.stop()
+    
 # Diccionario de ítems por sector
 listas = {
     "Materiales": [
