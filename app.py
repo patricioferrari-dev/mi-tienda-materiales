@@ -294,6 +294,23 @@ if 'carrito' not in st.session_state: st.session_state.carrito = []
 
 conn = st.connection("gsheets", type=GSheetsConnection)
 
+# --- FUNCIONES DE LECTURA CON CACHÉ INDEPENDIENTE (SOPORTA 50+ TÉCNICOS) ---
+@st.cache_data(ttl=300, show_spinner=False)
+def leer_autorizaciones():
+    return conn.read(worksheet="Autorizaciones", ttl=0).dropna(how='all')
+
+@st.cache_data(ttl=300, show_spinner=False)
+def leer_tecnicos():
+    return conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
+
+@st.cache_data(ttl=300, show_spinner=False)
+def leer_avisos():
+    return conn.read(worksheet="Avisos", ttl=0).dropna(how='all')
+
+@st.cache_data(ttl=300, show_spinner=False)
+def leer_stock():
+    return conn.read(worksheet="Stock_Actual", ttl=0).dropna(how='all')
+
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
     if st.session_state.reestablecer:
@@ -579,7 +596,7 @@ if st.session_state.seccion == "Menu":
                         if st.button("🧼\nLIMPIEZA", use_container_width=True): cambiar_seccion("Insumos_Limpieza"); st.rerun()
                     elif sector == "Materiales":
                         try:
-                            df_auth = conn.read(worksheet="Autorizaciones", ttl=60, show_spinner=False).dropna(how='all')
+                            df_auth = leer_autorizaciones()
                             tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
                             ahora_ba = datetime.now(tz_ba)
                             hoy_str = ahora_ba.strftime("%d/%m/%Y")
@@ -669,7 +686,7 @@ if st.session_state.seccion == "Admin":
 
     with tab_a1:
         try:
-            df_auth = conn.read(worksheet="Autorizaciones", ttl=60).dropna(how='all')
+            df_auth = leer_autorizaciones().copy()
             df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
             
             lista_dnis = df_auth['DNI'].tolist()
@@ -683,7 +700,7 @@ if st.session_state.seccion == "Admin":
                 hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
                 df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = f"extra_{hoy_str}"
                 conn.update(worksheet="Autorizaciones", data=df_auth)
-                st.cache_data.clear()
+                leer_autorizaciones.clear()
                 st.success(f"DNI {dni_sel} habilitado hasta las 16:00 hs de hoy.")
                 time.sleep(1)
                 st.rerun()
@@ -691,7 +708,7 @@ if st.session_state.seccion == "Admin":
             if c2.button("🚫 Bloquear", use_container_width=True):
                 df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "bloqueado"
                 conn.update(worksheet="Autorizaciones", data=df_auth)
-                st.cache_data.clear()
+                leer_autorizaciones.clear()
                 st.warning(f"DNI {dni_sel} bloqueado.")
                 time.sleep(1)
                 st.rerun()
@@ -700,7 +717,7 @@ if st.session_state.seccion == "Admin":
 
     with tab_a2:
         try:
-            df_db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
+            df_db = leer_tecnicos().copy()
             df_db['DNI'] = df_db['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
 
             opciones_tec = [
@@ -714,7 +731,7 @@ if st.session_state.seccion == "Admin":
             if st.button("🧹 BLANQUEAR CONTRASEÑA", type="primary", use_container_width=True):
                 df_db.loc[df_db['DNI'] == dni_reset, 'Contrasena'] = ""
                 conn.update(worksheet="DB_Tecnicos", data=df_db)
-                st.cache_data.clear()
+                leer_tecnicos.clear()
                 registrar_log(nombre_completo, dni_actual, "ADMIN_RESET_CLAVE", "Admin", f"DNI reseteado: {dni_reset}")
                 st.success(f"✅ Contraseña blanqueada para DNI {dni_reset}.")
         except Exception as e:
@@ -944,7 +961,7 @@ with tab2:
                                 df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
                                 df_auth.loc[df_auth['DNI'] == str(dni_actual), 'Estado'] = f"bloqueado_{hoy_str}"
                                 conn.update(worksheet="Autorizaciones", data=df_auth)
-                                st.cache_data.clear()
+                                leer_autorizaciones.clear()
                             except: pass
 
                         if exito_envio:
