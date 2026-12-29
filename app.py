@@ -321,7 +321,59 @@ def leer_topes():
     try:
         return conn.read(worksheet="Topes", ttl=0).dropna(how='all')
     except Exception:
-        return pd.DataFrame(columns=["Codigo", "Tope"])    
+        return pd.DataFrame(columns=["Codigo", "Tope"])
+
+# Tope máximo de stock permitido por código de material
+TOPES_MATERIALES = {
+    "13010": 14,    # CONTROL REMOTO POR VOZ V1
+    "30032": 400,   # CABLE COAXIL RG6
+    "30035": 150,   # CABLE COAXIL RG11
+    "30059": 11,    # CABLE DROP 1FO 100 M
+    "30073": 3,     # CABLE DROP 1FO 300 M
+    "31025": 200,   # PRECINTO PLÁSTICO NEGRO
+    "31026": 60,    # TARUGO DE 8MM
+    "31027": 60,    # PITON CON TOPE
+    "31034": 11,    # MORSETO DE 1 BULON
+    "31154": 16,    # ETIQUETA DE IDENTIFICACION DROP FO
+    "31178": 11,    # ETIQUETA BLANCA FO
+    "32085": 35,    # PASAPARED BLANCO PARA RG6
+    "32098": 2,     # SILOC TRANSPARENTE
+    "35042": 16,    # PRECINTO S20 AZUL FO
+    "45207": 11,    # PATCH FO
+    "51044": 14,    # FUENTE P/DECO SAGEMCOM HD
+    "51051": 14,    # FUENTE ALIMENTACION MODEM
+    "51075": 8,     # FUENTE 377
+    "51059": 11,    # CAJA TERMINAL OPTICA (ROSETA)
+    "51213": 3,     # FUENTE MESH
+    "70016": 5,     # CABLE DE RED UTP
+    "70098": 12,    # CABLE HDMI
+    "70220": 6,     # CABLE RCA A PLUG 3,5
+    "87025": 100,   # CONECTOR DE COMPRESIÓN RG6
+    "87026": 40,    # O´RING PARA CONECTORES RG6
+    "87031": 15,    # SPLITTER DE 3 BOCAS
+    "87099": 22,    # CONECTOR MECANICO SC/APC
+    "87100": 5,     # CONECTOR RG11
+    "90002": 20,    # PILA AAA
+    "90071": 3,     # CINTA AUTOVULCANIZANTE
+    "90072": 200,   # GRAMPA NEGRA CON CLAVO
+    "90090": 32,    # DIVISOR DE 2 BOCAS - SPLITTER X2
+    "90106": 25,    # FILTRO 102HR
+}
+
+def obtener_topes_activos():
+    """Combina los topes base del código con los que se modifiquen desde el Panel Admin."""
+    topes = TOPES_MATERIALES.copy()
+    try:
+        df_t = leer_topes().copy()
+        if not df_t.empty and "Codigo" in df_t.columns and "Tope" in df_t.columns:
+            for _, row in df_t.iterrows():
+                cod = str(row["Codigo"]).replace(".0", "").strip()
+                val = pd.to_numeric(row["Tope"], errors="coerce")
+                if cod and pd.notna(val):
+                    topes[cod] = int(val)
+    except Exception:
+        pass
+    return topes  
 
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
