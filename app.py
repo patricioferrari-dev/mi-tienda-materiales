@@ -266,7 +266,7 @@ def registrar_log(usuario, dni, evento, seccion="-", detalle="-"):
         df_logs = conn.read(worksheet="Logs", ttl=0).dropna(how='all')
         conn.update(worksheet="Logs", data=pd.concat([df_logs, nuevo_log], ignore_index=True))
     except:
-        pass 
+        pass
 
 def es_email_valido(email):
     patron = r'^[\w\.-]+@[\w\.-]+\.\w+$'
@@ -285,13 +285,14 @@ def limpiar_dni(valor):
     return v
 
 # 3. ESTADOS DE SESIÓN
-# 3. ESTADOS DE SESIÓN
 if 'autenticado' not in st.session_state: st.session_state.autenticado = False
 if 'modo_registro' not in st.session_state: st.session_state.modo_registro = False
 if 'reestablecer' not in st.session_state: st.session_state.reestablecer = False
 if 'user_a_reestablecer' not in st.session_state: st.session_state.user_a_reestablecer = None
 if 'seccion' not in st.session_state: st.session_state.seccion = "Menu"
 if 'carrito' not in st.session_state: st.session_state.carrito = []
+if 'ver_medidores' not in st.session_state: st.session_state.ver_medidores = False
+if 'avisos_previos_ok' not in st.session_state: st.session_state.avisos_previos_ok = set()
 
 conn = st.connection("gsheets", type=GSheetsConnection)
 
@@ -417,10 +418,104 @@ listas = {
     "Indumentaria": ["REMERA S", "REMERA M", "REMERA L", "REMERA XL", "REMERA XXL", "REMERA XXXL", "REMERA XXXXL", "BUZO S", "BUZO M", "BUZO L", "BUZO XL", "BUZO XXL", "BUZO XXXL", "BUZO XXXXL", "PANTALON 38", "PANTALON 40", "PANTALON 42", "PANTALON 44", "PANTALON 46", "PANTALON 48", "PANTALON 50", "PANTALON 52", "PANTALON 54", "PANTALON 56", "PANTALON 58", "PANTALON 60", "PANTALON 62"],
     "Insumos_Libreria": ["Resma A4", "Lapicera Azul"],
     "Insumos_Limpieza": ["BOLSON HIGIENICO", "BOLSA RESIDUO 100x110", "DESODORANTE PISOS FLORES DE PRIMAVERA 5L", "JABON LIQUIDO 5L", "LAVANDINA CONCENTRADA 5L", "ESPONJA MORTIMER CUADRICULADA", "DESODORANTE DE AMBIENTE EN AEROSOL", "PASTILLA INODORO", "TOALLA INTERCALADAS 20X24CM MANO", "LUSTRAMUEBLES", "FRANELA", "REJILLA", "GUANTES GRANDES N°10", "BOLSA RESIDUO 50x70", "VALLERINA", "CIF BAÑO POWER CREAM GATILLO", "Limpiador Liquido Desinfectante Lysoform", "Mata Cucarachas", "Trapo de Piso", "Mopa", "Secador de piso + Palo mediano"],
-}  
+}
+
+# 3.5. AVISO OBLIGATORIO PREVIO (ANTES DE LOGIN, REGISTRO Y MEDIDORES)
+if not st.session_state.autenticado:
+    try:
+        df_av_prev = leer_avisos().copy()
+        if not df_av_prev.empty:
+            for idx, fila in df_av_prev.iterrows():
+                activo = str(fila.get('Activo', '')).strip().upper()
+                mensaje = str(fila.get('Mensaje', '')).strip()
+                raw_destino = fila.get('DNI_Destino', '')
+                es_general = pd.isna(raw_destino) or str(raw_destino).strip().upper() in ["", "TODOS"]
+                if activo != "SI" or not mensaje or not es_general:
+                    continue
+
+                id_av = str(fila.get('ID_Aviso', '')).strip() or f"AV_PRE_{idx}"
+                if id_av in st.session_state.avisos_previos_ok:
+                    continue
+
+                clave_esp = str(fila.get('Clave_Confirmacion', '')).strip().upper() or "CONFIRMO"
+                st.markdown(f"""
+                    <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 14px; padding: 22px 18px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">
+                        <h3 style="color: #b91c1c; margin: 0 0 14px 0; font-size: 19px; font-weight: 700;">⚠️ AVISO IMPORTANTE</h3>
+                        <div style="background-color: #ffffff; border: 1px solid #ef4444; border-radius: 10px; padding: 18px 16px;">
+                            <p style="font-size: 22px; color: #0f172a; font-weight: 700; margin: 0; line-height: 1.4;">{mensaje}</p>
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
+                st.caption(f"Para continuar, escribí exactamente: **{clave_esp}**")
+                clave_ing = st.text_input("Confirmación obligatoria:", key=f"prev_av_{id_av}", placeholder=clave_esp).strip().upper()
+                if st.button("🔒 CONFIRMAR Y CONTINUAR", key=f"btn_prev_av_{id_av}", disabled=(clave_ing != clave_esp), use_container_width=True, type="primary"):
+                    st.session_state.avisos_previos_ok.add(id_av)
+                    registrar_log("PUBLICO", "-", "AVISO_CONFIRMADO", "Avisos", f"ID: {id_av}")
+                    st.rerun()
+                st.stop()
+    except Exception:
+        pass
 
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
+    if st.session_state.ver_medidores:
+        st.title("📡 Medidores")
+        if st.button("⬅️ Volver", use_container_width=True):
+            st.session_state.ver_medidores = False
+            st.rerun()
+
+        opciones_tec = []
+        mapa_tec = {}
+        try:
+            df_tec = leer_tecnicos().copy()
+            for _, row in df_tec.iterrows():
+                dni_t = limpiar_dni(row.get('DNI', ''))
+                nom_t = f"{str(row.get('Apellido', '')).strip()} {str(row.get('Nombre', '')).strip()}".strip()
+                if nom_t or dni_t:
+                    etiqueta = f"{nom_t} (DNI {dni_t})".strip()
+                    opciones_tec.append(etiqueta)
+                    mapa_tec[etiqueta] = (nom_t, dni_t)
+        except Exception:
+            pass
+
+        with st.form("form_medidores_publico", clear_on_submit=True):
+            if opciones_tec:
+                tec_sel = st.selectbox("Técnico:", ["— Escribir manual —"] + opciones_tec)
+                if tec_sel == "— Escribir manual —":
+                    tecnico_txt = st.text_input("Nombre y Apellido del técnico:").strip()
+                    dni_txt = st.text_input("DNI (opcional):").strip()
+                else:
+                    tecnico_txt, dni_txt = mapa_tec[tec_sel]
+            else:
+                tecnico_txt = st.text_input("Técnico (Nombre y Apellido):").strip()
+                dni_txt = st.text_input("DNI (opcional):").strip()
+
+            medidor_txt = st.text_input("Número / Código de medidor:").strip()
+
+            if st.form_submit_button("💾 GUARDAR MEDIDOR", type="primary", use_container_width=True):
+                if not tecnico_txt or not medidor_txt:
+                    st.error("⚠️ Completá el técnico y el medidor.")
+                else:
+                    try:
+                        tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                        ahora = datetime.now(tz_ba).strftime("%d/%m/%Y %H:%M:%S")
+                        try:
+                            df_med = conn.read(worksheet="Medidores", ttl=0).dropna(how='all')
+                        except Exception:
+                            df_med = pd.DataFrame(columns=["Fecha", "Tecnico", "DNI", "Medidor"])
+
+                        nueva_fila = pd.DataFrame([{
+                            "Fecha": ahora,
+                            "Tecnico": tecnico_txt,
+                            "DNI": limpiar_dni(dni_txt),
+                            "Medidor": medidor_txt
+                        }])
+                        conn.update(worksheet="Medidores", data=pd.concat([df_med, nueva_fila], ignore_index=True))
+                        st.success(f"✅ Medidor **{medidor_txt}** asignado a **{tecnico_txt}**.")
+                    except Exception as e:
+                        st.error(f"❌ Error al guardar en Medidores: {e}")
+        st.stop()
+
     if st.session_state.reestablecer:
         st.title("🔑 Asignar Acceso")
         user = st.session_state.user_a_reestablecer
@@ -504,7 +599,7 @@ if not st.session_state.autenticado:
         st.title("🔐 Acceso SGM")
         u_id = st.text_input("Email o DNI:").strip().lower()
         u_pass = st.text_input("Contraseña:", type="password").strip()
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         
         if c1.button("Ingresar", use_container_width=True):
             db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
@@ -537,6 +632,10 @@ if not st.session_state.autenticado:
                 
         if c2.button("Registrarme", use_container_width=True): 
             st.session_state.modo_registro = True
+            st.rerun()
+
+        if c3.button("MEDIDORES", use_container_width=True):
+            st.session_state.ver_medidores = True
             st.rerun()
     st.stop()
 # --- 4.5. AVISO OBLIGATORIO DESDE GOOGLE SHEETS ---
