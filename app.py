@@ -491,7 +491,6 @@ if not st.session_state.autenticado:
 
             if st.form_submit_button("GUARDAR Y ACTIVAR CUENTA"):
                 cel_limpio = n_cel.replace(" ", "").replace("-", "").replace(".", "")
-
                 if not es_email_valido(n_mail):
                     st.error("⚠️ Email no válido.")
                 elif len(cel_limpio) != 10:
@@ -500,30 +499,16 @@ if not st.session_state.autenticado:
                     st.error("⚠️ Las contraseñas no coinciden.")
                 else:
                     with st.spinner("Actualizando base de datos..."):
-                        # Leemos la base de datos fresca antes de actualizar
                         df_db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
-
-                        # --- LIMPIEZA DE DECIMALES (.0) Y CONVERSIÓN A TEXTO ---
                         for col in ['DNI', 'Celular', 'Contrasena']:
                             if col in df_db.columns:
                                 df_db[col] = df_db[col].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-
-                        # Buscamos el índice del usuario
-                        idx = -1
-                        for i, row in df_db.iterrows():
-                            if limpiar_dni(row['DNI']) == dni_limpio_user:
-                                idx = i
-                                break
-
+                        idx = next((i for i, row in df_db.iterrows() if limpiar_dni(row['DNI']) == dni_limpio_user), -1)
                         if idx != -1:
-                            # Asignamos nuevos valores
                             df_db.at[idx, 'Contrasena'] = str(nueva_p)
                             df_db.at[idx, 'Email'] = str(n_mail)
                             df_db.at[idx, 'Celular'] = str(cel_limpio)
-
-                            # Guardamos en Google Sheets
                             conn.update(worksheet="DB_Tecnicos", data=df_db)
-
                             registrar_log(f"{user.get('Nombre')} {user.get('Apellido')}", dni_limpio_user, "REGISTRO_EXITOSO", "Acceso", "Cuenta activada")
                             st.success("✅ Cuenta activada.")
                             st.session_state.reestablecer = False
@@ -565,19 +550,13 @@ if not st.session_state.autenticado:
 
         if c1.button("Ingresar", use_container_width=True):
             db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
-            user_match = None
-
-            # Buscamos coincidencia por Email o DNI
-            for _, row in db.iterrows():
-                email_db = str(row.get('Email', '')).lower().strip()
-                dni_db = limpiar_dni(row.get('DNI', ''))
-                if email_db == u_id or dni_db == u_id:
-                    user_match = row
-                    break
-
+            user_match = next(
+                (row for _, row in db.iterrows()
+                 if str(row.get('Email', '')).lower().strip() == u_id or limpiar_dni(row.get('DNI', '')) == u_id),
+                None
+            )
             if user_match is not None:
                 real_pass = str(user_match.get('Contrasena', '')).strip()
-                # Si no tiene contraseña, mandarlo a activar cuenta
                 if real_pass.lower() in ["", "nan", "none"]:
                     st.session_state.user_a_reestablecer = user_match.to_dict()
                     st.session_state.reestablecer = True
@@ -601,7 +580,7 @@ if not st.session_state.autenticado:
             st.rerun()
 
     st.stop()
-        
+
 # --- 4.5. AVISO OBLIGATORIO DESDE GOOGLE SHEETS ---
 try:
     df_aviso = conn.read(worksheet="Avisos", ttl=60).dropna(how='all')
@@ -613,19 +592,13 @@ try:
         email_log = str(st.session_state.datos_usuario.get('Email', '')).strip().lower()
         nom_log = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
-        # Leemos Logs una sola vez por sesión para contar cuántas veces vio cada aviso
         if 'conteo_avisos_user' not in st.session_state:
             st.session_state.conteo_avisos_user = {}
             try:
                 df_logs = conn.read(worksheet="Logs", ttl=0).dropna(how='all')
                 id_raw = df_logs['DNI'].astype(str).str.strip().str.lower()
                 id_dni = df_logs['DNI'].apply(limpiar_dni)
-
-                if email_log:
-                    es_usuario = (id_dni == dni_log) | (id_raw == email_log)
-                else:
-                    es_usuario = (id_dni == dni_log)
-
+                es_usuario = (id_dni == dni_log) | (id_raw == email_log) if email_log else (id_dni == dni_log)
                 es_aviso = df_logs['Evento'].astype(str).str.strip().str.upper() == 'AVISO_LEIDO'
                 df_user_avisos = df_logs[es_usuario & es_aviso]
 
@@ -644,17 +617,14 @@ try:
             id_aviso = str(fila_aviso.get('ID_Aviso', '')).strip()
             texto_aviso = str(fila_aviso.get('Mensaje', '')).strip()
 
-            # Filtramos por DNI_Destino (vacío o TODOS = para todos)
             raw_destino = fila_aviso.get('DNI_Destino', '')
             es_personal = not (pd.isna(raw_destino) or str(raw_destino).strip().upper() in ["", "TODOS"])
-
             if not es_personal:
                 es_para_mi = True
             else:
                 dnis_destino = [limpiar_dni(d) for d in str(raw_destino).split(',') if d.strip()]
                 es_para_mi = dni_log in dnis_destino
 
-            # Leemos el límite desde la columna Cada_N_Inicios
             raw_limite = fila_aviso.get('Cada_N_Inicios', 1)
             try:
                 limite_veces = int(float(raw_limite)) if pd.notna(raw_limite) and str(raw_limite).strip() != "" else 1
@@ -671,28 +641,10 @@ try:
                 and id_aviso not in st.session_state.avisos_leidos
             ):
                 if es_personal:
-                    titulo = "📩 MENSAJE PERSONAL"
-                    bg_color = "#eff6ff"
-                    border_color = "#3b82f6"
-                    title_color = "#1d4ed8"
+                    titulo, bg_color, border_color, title_color = "📩 MENSAJE PERSONAL", "#eff6ff", "#3b82f6", "#1d4ed8"
                     badge_sub = f'<div style="display:inline-block; background:#dbeafe; color:#1e40af; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; margin-bottom:10px;">Solo para DNI {dni_log}</div>'
-                    # Cambia el botón primario a azul únicamente en esta pantalla
-                    st.markdown("""
-<style>
-div.stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
-    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25) !important;
-}
-div.stButton > button[kind="primary"]:hover {
-    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35) !important;
-}
-</style>
-""", unsafe_allow_html=True)
                 else:
-                    titulo = "⚠️ AVISO IMPORTANTE"
-                    bg_color = "#fee2e2"
-                    border_color = "#ef4444"
-                    title_color = "#b91c1c"
+                    titulo, bg_color, border_color, title_color = "⚠️ AVISO IMPORTANTE", "#fee2e2", "#ef4444", "#b91c1c"
                     badge_sub = ""
 
                 html_aviso = (
@@ -704,14 +656,12 @@ div.stButton > button[kind="primary"]:hover {
                     f'</div></div>'
                 )
                 st.markdown(html_aviso, unsafe_allow_html=True)
-
                 st.write("")
                 if st.button("✅ HE LEÍDO Y ENTENDIDO", key=f"btn_aviso_{id_aviso}", use_container_width=True, type="primary"):
                     st.session_state.avisos_leidos.add(id_aviso)
                     st.session_state.conteo_avisos_user[id_aviso] = veces_leido + 1
                     registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso} ({veces_leido + 1}/{limite_veces})")
                     st.rerun()
-
                 st.stop()
 except Exception:
     pass
@@ -730,7 +680,7 @@ PERMISOS = {
     "Limpieza": ["3333333", "1111111"]
 }
 
-ADMINS = ["3333333"]  # Agregá acá otros DNIs si necesitás más admins
+ADMINS = ["3333333"]
 dni_actual = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
 nombre_completo = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
@@ -751,7 +701,7 @@ if st.session_state.seccion == "Menu":
             <div>{badge_html}</div>
         </div>
     """, unsafe_allow_html=True)
-    
+
     accesos_reales = [sector for sector, dnis in PERMISOS.items() if dni_actual in dnis]
 
     if not accesos_reales:
@@ -787,10 +737,7 @@ if st.session_state.seccion == "Menu":
                                         autorizado = True
                                     break
 
-                            # Si tiene pase extra hoy, puede entrar hasta las 16:00 hs (hora < 16)
                             horario_efectivo = (ahora_ba.hour < 16) if tiene_extra_hoy else horario_ok
-
-                            # El admin siempre puede entrar a probar
                             if dni_actual in ADMINS:
                                 autorizado = True
                                 horario_efectivo = True
@@ -805,7 +752,6 @@ if st.session_state.seccion == "Menu":
                                     st.rerun()
                         except Exception as e:
                             st.error(f"Error en Autorizaciones: {e}")
-                    
                     elif sector == "Herramientas":
                         if st.button("🔧\nHERRAMIENTAS", use_container_width=True): cambiar_seccion("Herramientas"); st.rerun()
                     elif sector == "Indumentaria":
@@ -829,13 +775,13 @@ if st.session_state.seccion == "Menu":
         if st.button("⚙️\nPANEL ADMIN", use_container_width=True):
             cambiar_seccion("Admin")
             st.rerun()
-        
+
     st.divider()
     if st.button("Cerrar Sesión", use_container_width=True):
         st.session_state.clear()
         st.rerun()
     st.stop()
-    
+
 # 6. PANEL DE CARGA
 col_nav, col_exit = st.columns([1, 1])
 
@@ -888,18 +834,15 @@ if st.session_state.seccion == "MisPedidos":
                 else:
                     mis_ped['_fecha_str'] = mis_ped[col_fecha].astype(str).str.strip()
                     mis_ped['_grupo'] = mis_ped['_fecha_str'].str.slice(0, 16)
-
                     grupos_unicos = list(dict.fromkeys(mis_ped['_grupo'].tolist()))
                     ultimos_3_grupos = grupos_unicos[-3:][::-1]
 
                     for grupo in ultimos_3_grupos:
                         df_grupo = mis_ped[mis_ped['_grupo'] == grupo]
                         primera = df_grupo.iloc[0]
-
                         fecha_txt = str(primera.get(col_fecha, grupo)).strip()
                         sec_txt = str(primera.get(col_sec, "")).strip() if col_sec else ""
                         est_txt = str(primera.get(col_est, "")).strip() if col_est else ""
-
                         sec_html = f'<span class="badge-motivo">{sec_txt}</span>' if sec_txt and sec_txt.lower() != "nan" else ""
                         est_html = f'<span style="font-size: 11px; color: #0f766e; font-weight: 600; margin-left: 6px;">· {est_txt}</span>' if est_txt and est_txt.lower() != "nan" else ""
 
@@ -909,7 +852,6 @@ if st.session_state.seccion == "MisPedidos":
                             cant_txt = str(row.get(col_cant, "1")).replace(".0", "").strip() if col_cant else "1"
                             cod_txt = str(row.get(col_cod, "")).replace(".0", "").strip() if col_cod else ""
                             cod_html = f'<span class="badge-code">{cod_txt}</span> ' if cod_txt and cod_txt.lower() != "nan" else ""
-
                             items_html += (
                                 '<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-top:1px solid #f1f5f9;">'
                                 f'<div style="font-size:13px; color:#1e293b; font-weight:500; padding-right:10px;">{cod_html}{art_txt}</div>'
@@ -934,7 +876,6 @@ if st.session_state.seccion == "MisPedidos":
 
 # --- PANTALLA: PANEL DE ADMINISTRACIÓN ---
 if st.session_state.seccion == "Admin":
-    ADMINS = ["3333333"]
     if dni_actual not in ADMINS:
         st.error("🚫 No tenés permisos para ver esta sección.")
         st.stop()
@@ -949,23 +890,17 @@ if st.session_state.seccion == "Admin":
     """, unsafe_allow_html=True)
 
     tab_a1, tab_a2, tab_a3, tab_a4, tab_a5 = st.tabs([
-        "🔓 AUTORIZACIONES",
-        "🔑 RESETEAR CLAVE",
-        "📢 AVISOS",
-        "📏 TOPES",
-        "📊 MÉTRICAS"
+        "🔓 AUTORIZACIONES", "🔑 RESETEAR CLAVE", "📢 AVISOS", "📏 TOPES", "📊 MÉTRICAS"
     ])
 
     with tab_a1:
         try:
             df_auth = leer_autorizaciones().copy()
             df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-
             lista_dnis = df_auth['DNI'].tolist()
             dni_sel = st.selectbox("Seleccioná el DNI del técnico:", lista_dnis, key="adm_dni_auth")
             estado_actual = df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'].values[0]
             st.info(f"Estado actual: **{estado_actual}**")
-
             c1, c2 = st.columns(2)
             if c1.button("✅ Habilitar (extra hoy hasta 16 hs)", use_container_width=True):
                 tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
@@ -976,7 +911,6 @@ if st.session_state.seccion == "Admin":
                 st.success(f"DNI {dni_sel} habilitado hasta las 16:00 hs de hoy.")
                 time.sleep(1)
                 st.rerun()
-
             if c2.button("🚫 Bloquear", use_container_width=True):
                 df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "bloqueado"
                 conn.update(worksheet="Autorizaciones", data=df_auth)
@@ -991,14 +925,9 @@ if st.session_state.seccion == "Admin":
         try:
             df_db = leer_tecnicos().copy()
             df_db['DNI'] = df_db['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-
-            opciones_tec = [
-                f"{row['DNI']} - {row.get('Nombre', '')} {row.get('Apellido', '')}"
-                for _, row in df_db.iterrows()
-            ]
+            opciones_tec = [f"{row['DNI']} - {row.get('Nombre', '')} {row.get('Apellido', '')}" for _, row in df_db.iterrows()]
             tec_sel = st.selectbox("Seleccioná el técnico para blanquearle la clave:", opciones_tec, key="adm_tec_pass")
             dni_reset = tec_sel.split(" - ")[0].strip()
-
             st.caption("Al blanquearla, el técnico podrá entrar con su DNI en **Registrarme** y crear una contraseña nueva.")
             if st.button("🧹 BLANQUEAR CONTRASEÑA", type="primary", use_container_width=True):
                 df_db.loc[df_db['DNI'] == dni_reset, 'Contrasena'] = ""
@@ -1012,18 +941,10 @@ if st.session_state.seccion == "Admin":
     with tab_a3:
         st.markdown('<div class="section-label">Enviar nuevo aviso</div>', unsafe_allow_html=True)
         with st.form("form_nuevo_aviso", clear_on_submit=True):
-            tipo_aviso = st.radio(
-                "Destinatarios:",
-                ["TODOS (Aviso general rojo)", "Personal por DNI (Mensaje azul)"],
-                horizontal=True
-            )
-            dni_dest = st.text_input(
-                "DNI destino (si es personal; si son varios, separalos con coma):",
-                placeholder="Ej: 38554268"
-            ).strip()
+            tipo_aviso = st.radio("Destinatarios:", ["TODOS (Aviso general rojo)", "Personal por DNI (Mensaje azul)"], horizontal=True)
+            dni_dest = st.text_input("DNI destino (si es personal; si son varios, separalos con coma):", placeholder="Ej: 38554268").strip()
             msg_aviso = st.text_area("Mensaje:", placeholder="Escribí el aviso que querés mostrar...")
             veces_aviso = st.number_input("¿Cuántas veces debe aparecerle al usuario?", min_value=1, max_value=10, value=1, step=1)
-
             if st.form_submit_button("📤 PUBLICAR AVISO", type="primary", use_container_width=True):
                 if not msg_aviso.strip():
                     st.error("⚠️ El mensaje no puede estar vacío.")
@@ -1033,19 +954,14 @@ if st.session_state.seccion == "Admin":
                         tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
                         nuevo_id = f"AV_{datetime.now(tz_ba).strftime('%Y%m%d_%H%M%S')}"
                         destino_final = "TODOS" if tipo_aviso.startswith("TODOS") else dni_dest
-
                         if not tipo_aviso.startswith("TODOS") and not destino_final:
                             st.error("⚠️ Indicá al menos un DNI destino para el mensaje personal.")
                         else:
                             nueva_fila = pd.DataFrame([{
-                                "ID_Aviso": nuevo_id,
-                                "Activo": "SI",
-                                "Mensaje": msg_aviso.strip(),
-                                "DNI_Destino": destino_final,
-                                "Cada_N_Inicios": int(veces_aviso)
+                                "ID_Aviso": nuevo_id, "Activo": "SI", "Mensaje": msg_aviso.strip(),
+                                "DNI_Destino": destino_final, "Cada_N_Inicios": int(veces_aviso)
                             }])
-                            df_av_upd = pd.concat([df_av, nueva_fila], ignore_index=True)
-                            conn.update(worksheet="Avisos", data=df_av_upd)
+                            conn.update(worksheet="Avisos", data=pd.concat([df_av, nueva_fila], ignore_index=True))
                             leer_avisos.clear()
                             st.success(f"✅ Aviso publicado (ID: {nuevo_id}).")
                             time.sleep(1)
@@ -1061,27 +977,19 @@ if st.session_state.seccion == "Admin":
                 st.info("No hay avisos cargados.")
             else:
                 df_av_list['ID_Aviso'] = df_av_list['ID_Aviso'].astype(str).str.strip()
-                opciones_av = [
-                    f"{row['ID_Aviso']} | [{row.get('Activo', 'NO')}] | {str(row.get('Mensaje', ''))[:45]}"
-                    for _, row in df_av_list.iterrows()
-                ]
+                opciones_av = [f"{row['ID_Aviso']} | [{row.get('Activo', 'NO')}] | {str(row.get('Mensaje', ''))[:45]}" for _, row in df_av_list.iterrows()]
                 av_sel = st.selectbox("Seleccioná un aviso:", opciones_av, key="adm_av_sel")
                 id_sel = av_sel.split(" | ")[0].strip()
-
                 c_on, c_off = st.columns(2)
                 if c_on.button("✅ Activar", use_container_width=True):
                     df_av_list.loc[df_av_list['ID_Aviso'] == id_sel, 'Activo'] = "SI"
                     conn.update(worksheet="Avisos", data=df_av_list)
                     leer_avisos.clear()
-                    st.success(f"Aviso {id_sel} activado.")
-                    time.sleep(1)
                     st.rerun()
                 if c_off.button("🚫 Desactivar", use_container_width=True):
                     df_av_list.loc[df_av_list['ID_Aviso'] == id_sel, 'Activo'] = "NO"
                     conn.update(worksheet="Avisos", data=df_av_list)
                     leer_avisos.clear()
-                    st.warning(f"Aviso {id_sel} desactivado.")
-                    time.sleep(1)
                     st.rerun()
         except Exception as e:
             st.error(f"Error al leer Avisos: {e}")
@@ -1089,27 +997,21 @@ if st.session_state.seccion == "Admin":
     with tab_a4:
         st.markdown('<div class="section-label">Modificar tope máximo de Materiales</div>', unsafe_allow_html=True)
         topes_actuales = obtener_topes_activos()
-
         mat_sel = st.selectbox("Elegí el material:", listas["Materiales"], key="adm_mat_tope")
         cod_sel = mat_sel.split(" | ")[0].strip()
         tope_hoy = topes_actuales.get(cod_sel, 0)
-
         st.info(f"Código **{cod_sel}** — Tope actual: **{tope_hoy}**")
         nuevo_tope = st.number_input("Nuevo tope máximo:", min_value=0, step=1, value=int(tope_hoy), key="adm_nuevo_tope")
-
         if st.button("💾 GUARDAR NUEVO TOPE", type="primary", use_container_width=True):
             try:
                 df_t = leer_topes().copy()
                 if df_t.empty:
                     df_t = pd.DataFrame(columns=["Codigo", "Tope"])
                 df_t["Codigo"] = df_t["Codigo"].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-
                 if cod_sel in df_t["Codigo"].values:
                     df_t.loc[df_t["Codigo"] == cod_sel, "Tope"] = int(nuevo_tope)
                 else:
-                    nueva_t = pd.DataFrame([{"Codigo": str(cod_sel), "Tope": int(nuevo_tope)}])
-                    df_t = pd.concat([df_t, nueva_t], ignore_index=True)
-
+                    df_t = pd.concat([df_t, pd.DataFrame([{"Codigo": str(cod_sel), "Tope": int(nuevo_tope)}])], ignore_index=True)
                 conn.update(worksheet="Topes", data=df_t)
                 leer_topes.clear()
                 registrar_log(nombre_completo, dni_actual, "ADMIN_CAMBIO_TOPE", "Admin", f"{cod_sel}: {tope_hoy} -> {int(nuevo_tope)}")
@@ -1124,7 +1026,6 @@ if st.session_state.seccion == "Admin":
         try:
             df_ped = leer_pedidos().copy()
             df_tec = leer_tecnicos().copy()
-
             if df_ped.empty:
                 st.info("Todavía no hay pedidos registrados para generar métricas.")
             else:
@@ -1141,21 +1042,12 @@ if st.session_state.seccion == "Admin":
                 hoy_str = ahora_ba.strftime("%d/%m/%Y")
                 hace_30_dias = (ahora_ba - pd.Timedelta(days=30)).replace(tzinfo=None)
 
-                # Normalización en memoria (1 sola pasada)
                 df_ped['_fecha_str'] = df_ped[col_fecha].astype(str).str.strip()
                 df_ped['_dt'] = pd.to_datetime(df_ped['_fecha_str'], dayfirst=True, errors='coerce')
                 df_ped['_dni_limpio'] = df_ped[col_dni].apply(limpiar_dni) if col_dni else ""
                 df_ped['_cant_num'] = pd.to_numeric(df_ped[col_cant], errors="coerce").fillna(1) if col_cant else 1
+                df_ped['_tecnico'] = (df_ped[col_ape].astype(str).str.strip() + " " + df_ped[col_nom].astype(str).str.strip()).str.strip() if (col_nom and col_ape) else df_ped['_dni_limpio']
 
-                if col_nom and col_ape:
-                    df_ped['_tecnico'] = (
-                        df_ped[col_ape].astype(str).str.strip() + " " +
-                        df_ped[col_nom].astype(str).str.strip()
-                    ).str.strip()
-                else:
-                    df_ped['_tecnico'] = df_ped['_dni_limpio']
-
-                # Filtros en memoria (sin lecturas extra a Google Sheets)
                 df_hoy = df_ped[df_ped['_fecha_str'].str.startswith(hoy_str)]
                 df_mes = df_ped[df_ped['_dt'] >= hace_30_dias]
 
@@ -1164,109 +1056,34 @@ if st.session_state.seccion == "Admin":
                 todos_dnis = set(df_tec['_dni_limpio'].unique()) - {""}
                 dnis_faltan = todos_dnis - dnis_pidieron_hoy
 
-                # 1. Tarjetas rápidas
                 m1, m2, m3 = st.columns(3)
                 m1.metric("Pidieron hoy", len(dnis_pidieron_hoy))
                 m2.metric("Faltan pedir hoy", len(dnis_faltan))
                 m3.metric("Unidades (últimos 30 días)", int(df_mes['_cant_num'].sum()))
 
-                # 2. Quiénes todavía NO pidieron hoy
                 if not dnis_faltan:
                     st.success("🎉 ¡Todos los técnicos ya realizaron su pedido hoy!")
                 else:
                     df_faltan = df_tec[df_tec['_dni_limpio'].isin(dnis_faltan)].copy()
-                    df_faltan['Técnico'] = (
-                        df_faltan.get('Nombre', '').astype(str).str.strip() + " " +
-                        df_faltan.get('Apellido', '').astype(str).str.strip()
-                    ).str.strip()
+                    df_faltan['Técnico'] = (df_faltan.get('Nombre', '').astype(str).str.strip() + " " + df_faltan.get('Apellido', '').astype(str).str.strip()).str.strip()
                     with st.expander(f"⏳ Ver quiénes faltan pedir hoy ({len(df_faltan)} técnicos)", expanded=False):
-                        st.dataframe(
-                            df_faltan[['_dni_limpio', 'Técnico']].rename(columns={'_dni_limpio': 'DNI'}),
-                            use_container_width=True,
-                            hide_index=True
-                        )
+                        st.dataframe(df_faltan[['_dni_limpio', 'Técnico']].rename(columns={'_dni_limpio': 'DNI'}), use_container_width=True, hide_index=True)
 
                 st.divider()
-
-                # 3. Dos gráficos lado a lado: Histórico vs Últimos 30 días
                 col_g1, col_g2 = st.columns(2)
-
                 with col_g1:
                     st.markdown('<div class="section-label">📦 Top 10 materiales (Histórico)</div>', unsafe_allow_html=True)
                     if col_art:
-                        top_mat_hist = (
-                            df_ped.groupby(col_art)['_cant_num']
-                            .sum()
-                            .sort_values(ascending=False)
-                            .head(10)
-                        )
-                        st.bar_chart(top_mat_hist, use_container_width=True)
-                    else:
-                        st.info("No se encontró columna de Artículo.")
-
+                        st.bar_chart(df_ped.groupby(col_art)['_cant_num'].sum().sort_values(ascending=False).head(10), use_container_width=True)
                 with col_g2:
                     st.markdown('<div class="section-label">📅 Top 10 materiales (Últimos 30 días)</div>', unsafe_allow_html=True)
                     if col_art and not df_mes.empty:
-                        top_mat_mes = (
-                            df_mes.groupby(col_art)['_cant_num']
-                            .sum()
-                            .sort_values(ascending=False)
-                            .head(10)
-                        )
-                        st.bar_chart(top_mat_mes, use_container_width=True)
-                    else:
-                        st.info("Sin pedidos en los últimos 30 días.")
+                        st.bar_chart(df_mes.groupby(col_art)['_cant_num'].sum().sort_values(ascending=False).head(10), use_container_width=True)
 
                 st.divider()
-
-                # 4. Top 10 técnicos que más piden (Últimos 30 días)
                 st.markdown('<div class="section-label">👷 Top 10 técnicos que más piden (Últimos 30 días)</div>', unsafe_allow_html=True)
                 if not df_mes.empty:
-                    top_tec_mes = (
-                        df_mes.groupby('_tecnico')['_cant_num']
-                        .sum()
-                        .sort_values(ascending=False)
-                        .head(10)
-                    )
-                    st.bar_chart(top_tec_mes, use_container_width=True)
-                else:
-                    st.info("Sin datos de técnicos en los últimos 30 días.")
-
-                st.divider()
-
-                # 5. Desglose: ¿Quién pidió cada material (Últimos 30 días)?
-                st.markdown('<div class="section-label">🔍 Ver quién pidió cada material (Últimos 30 días)</div>', unsafe_allow_html=True)
-                col_sec = next((c for c, u in cols_u.items() if "SEC" in u), None)
-
-                if col_art and not df_mes.empty:
-                    if col_sec:
-                        df_mes_mat = df_mes[df_mes[col_sec].astype(str).str.strip().str.lower() == "materiales"].copy()
-                    else:
-                        cods_mat = set(TOPES_MATERIALES.keys())
-                        df_mes_mat = df_mes[df_mes['_fecha_str'].notna()].copy()
-                        cod_fila = df_mes_mat[col_art].astype(str).str.split(" | ").str[0].str.strip()
-                        df_mes_mat = df_mes_mat[cod_fila.isin(cods_mat)]
-
-                    if df_mes_mat.empty:
-                        st.info("No hay pedidos de Materiales en los últimos 30 días.")
-                    else:
-                        mats_mes = sorted(df_mes_mat[col_art].dropna().astype(str).unique().tolist())
-                        mat_consulta = st.selectbox(
-                            "Elegí un material para ver el detalle:",
-                            mats_mes,
-                            key="adm_mat_detalle"
-                        )
-
-                        df_detalle = (
-                            df_mes_mat[df_mes_mat[col_art].astype(str) == mat_consulta]
-                            .groupby('_tecnico')['_cant_num']
-                            .sum()
-                            .sort_values(ascending=False)
-                            .reset_index()
-                        )
-                        df_detalle.columns = ["Técnico", "Unidades pedidas"]
-                        st.dataframe(df_detalle, use_container_width=True, hide_index=True)
-
+                    st.bar_chart(df_mes.groupby('_tecnico')['_cant_num'].sum().sort_values(ascending=False).head(10), use_container_width=True)
         except Exception as e:
             st.error(f"Error al generar métricas: {e}")
 
@@ -1275,28 +1092,18 @@ if st.session_state.seccion == "Admin":
 items = listas.get(st.session_state.seccion, [])
 
 def obtener_stock_tecnico_dict(datos_usuario):
-    """Devuelve un diccionario {codigo: cantidad_actual} para el técnico logueado."""
     stock_dict = {}
     try:
         df_stock = leer_stock().copy()
         df_stock.columns = [str(c).strip().upper() for c in df_stock.columns]
-
         nom = str(datos_usuario.get('Nombre', '')).strip().upper()
         ape = str(datos_usuario.get('Apellido', '')).strip().upper()
         clave_ape_nom = f"{ape} {nom}".strip()
         clave_nom_ape = f"{nom} {ape}".strip()
-
-        col_tecnico = next(
-            (c for c in df_stock.columns if c == clave_ape_nom or c == clave_nom_ape),
-            None
-        )
+        col_tecnico = next((c for c in df_stock.columns if c == clave_ape_nom or c == clave_nom_ape), None)
         if not col_tecnico and ape:
             primer_nom = nom.split()[0] if nom else ""
-            col_tecnico = next(
-                (c for c in df_stock.columns if ape in c and (not primer_nom or primer_nom in c)),
-                None
-            )
-
+            col_tecnico = next((c for c in df_stock.columns if ape in c and (not primer_nom or primer_nom in c)), None)
         if col_tecnico:
             col_cod = next((c for c in df_stock.columns if "COD" in c or "CÓD" in c), df_stock.columns[0])
             for _, row in df_stock.iterrows():
@@ -1312,22 +1119,14 @@ if st.session_state.seccion == "MiStock":
     try:
         df_stock = leer_stock().copy()
         df_stock.columns = [str(c).strip().upper() for c in df_stock.columns]
-
         nom = str(st.session_state.datos_usuario.get('Nombre', '')).strip().upper()
         ape = str(st.session_state.datos_usuario.get('Apellido', '')).strip().upper()
         clave_ape_nom = f"{ape} {nom}".strip()
         clave_nom_ape = f"{nom} {ape}".strip()
-
-        col_tecnico = next(
-            (c for c in df_stock.columns if c == clave_ape_nom or c == clave_nom_ape),
-            None
-        )
+        col_tecnico = next((c for c in df_stock.columns if c == clave_ape_nom or c == clave_nom_ape), None)
         if not col_tecnico and ape:
             primer_nom = nom.split()[0] if nom else ""
-            col_tecnico = next(
-                (c for c in df_stock.columns if ape in c and (not primer_nom or primer_nom in c)),
-                None
-            )
+            col_tecnico = next((c for c in df_stock.columns if ape in c and (not primer_nom or primer_nom in c)), None)
 
         st.markdown(f"""
             <div class="app-header" style="padding: 14px 18px; margin-bottom: 14px;">
@@ -1343,14 +1142,12 @@ if st.session_state.seccion == "MiStock":
         else:
             col_cod = next((c for c in df_stock.columns if "COD" in c or "CÓD" in c), df_stock.columns[0])
             col_art = next((c for c in df_stock.columns if "ART" in c), df_stock.columns[1])
-
             mi_stock = df_stock[[col_cod, col_art, col_tecnico]].copy()
             mi_stock.columns = ["Código", "Artículo", "Cantidad"]
             mi_stock = mi_stock.dropna(subset=["Artículo"])
             mi_stock["Código"] = mi_stock["Código"].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
             mi_stock["Cantidad"] = pd.to_numeric(mi_stock["Cantidad"], errors="coerce").fillna(0).astype(int)
             mi_stock = mi_stock[mi_stock["Cantidad"] > 0]
-
             if mi_stock.empty:
                 st.info("Actualmente no tenés stock asignado (todo en 0).")
             else:
@@ -1361,27 +1158,17 @@ if st.session_state.seccion == "MiStock":
                         mi_stock["Código"].str.contains(busqueda, case=False, na=False)
                     )
                     mi_stock = mi_stock[mask]
-
                 st.caption(f"Mostrando **{len(mi_stock)}** artículos")
-
-                if mi_stock.empty:
-                    st.warning("No se encontraron artículos que coincidan con tu búsqueda.")
-                else:
-                    for _, row in mi_stock.iterrows():
-                        st.markdown(f"""
-                            <div class="cart-row" style="justify-content: space-between; border-radius: 10px; margin-bottom: 6px; border: 1px solid #e2e8f0;">
-                                <div style="padding-right: 10px;">
-                                    <span class="badge-code">{row['Código']}</span>
-                                    <div style="font-size: 13px; color: #1e293b; font-weight: 500; margin-top: 3px;">
-                                        {row['Artículo']}
-                                    </div>
-                                </div>
-                                <div style="background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 15px; padding: 6px 12px; border-radius: 8px; white-space: nowrap;">
-                                    {row['Cantidad']}
-                                </div>
+                for _, row in mi_stock.iterrows():
+                    st.markdown(f"""
+                        <div class="cart-row" style="justify-content: space-between; border-radius: 10px; margin-bottom: 6px; border: 1px solid #e2e8f0;">
+                            <div style="padding-right: 10px;">
+                                <span class="badge-code">{row['Código']}</span>
+                                <div style="font-size: 13px; color: #1e293b; font-weight: 500; margin-top: 3px;">{row['Artículo']}</div>
                             </div>
-                        """, unsafe_allow_html=True)
-
+                            <div style="background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 15px; padding: 6px 12px; border-radius: 8px; white-space: nowrap;">{row['Cantidad']}</div>
+                        </div>
+                    """, unsafe_allow_html=True)
     except Exception as e:
         st.error(f"Error al leer Stock_Actual: {e}")
     st.stop()
@@ -1397,7 +1184,6 @@ with tab1:
         topes_activos = obtener_topes_activos()
 
     CANTIDAD_FIJA_POR_CODIGO = {"30032": 305}
-
     sel_preview = st.selectbox("Elegir Artículo:", items, key="sel_art_preview")
     cod_preview = sel_preview.split(" | ")[0].strip() if " | " in sel_preview else ""
     es_fijo = (st.session_state.seccion == "Materiales") and (cod_preview in CANTIDAD_FIJA_POR_CODIGO)
@@ -1424,7 +1210,6 @@ with tab1:
             sel = sel_preview
             articulo_limpio = sel.split(" | ")[-1] if " | " in sel else sel
             cod_e = sel.split(" | ")[0].strip() if " | " in sel else ""
-
             cant_final = CANTIDAD_FIJA_POR_CODIGO.get(cod_e, int(cant)) if st.session_state.seccion == "Materiales" else int(cant)
 
             if any(i['Articulo'] == articulo_limpio for i in st.session_state.carrito):
@@ -1435,25 +1220,13 @@ with tab1:
                     stock_hoy = stock_actual_tec.get(cod_e, 0)
                     tope_max = topes_activos[cod_e]
                     disponible = max(0, tope_max - stock_hoy)
-
                     if stock_hoy + cant_final > tope_max:
                         puede_agregar = False
-                        if disponible == 0:
-                            st.error(
-                                f"🚫 **[{cod_e}] {articulo_limpio}** — No podés pedir por sobre-stock. "
-                                f"Actualmente tenés **{stock_hoy}** y el tope máximo es **{tope_max}**."
-                            )
-                        else:
-                            st.error(
-                                f"🚫 **[{cod_e}] {articulo_limpio}** — No podés pedir por sobre-stock. "
-                                f"Tenés **{stock_hoy}**, el tope es **{tope_max}**. "
-                                f"Como máximo podés pedir **{disponible}**."
-                            )
+                        st.error(f"🚫 **[{cod_e}] {articulo_limpio}** — Tope {tope_max}, tenés {stock_hoy}, disponible {disponible}.")
 
                 if puede_agregar:
                     tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
                     ahora_ba = datetime.now(tz_ba).strftime("%d/%m/%Y %H:%M")
-
                     st.session_state.carrito.append({
                         "ID_Interno": str(uuid.uuid4())[:8],
                         "Fecha": ahora_ba,
@@ -1478,72 +1251,61 @@ with tab2:
         m2.metric("Unidades totales", total_unidades)
 
         st.markdown('<div class="cart-header">Resumen del pedido</div>', unsafe_allow_html=True)
-
         for idx, item in enumerate(st.session_state.carrito):
             c_qty, c_info, c_del = st.columns([0.9, 6.3, 0.8])
-            c_qty.markdown(
-                f'<div class="cart-row" style="justify-content:center; font-weight:700;">x{item["Cantidad"]}</div>',
-                unsafe_allow_html=True
-            )
+            c_qty.markdown(f'<div class="cart-row" style="justify-content:center; font-weight:700;">x{item["Cantidad"]}</div>', unsafe_allow_html=True)
             cod_html = f'<span class="badge-code">{item["Codigo"]}</span> ' if item["Codigo"] else ""
             mot_html = f'<span class="badge-motivo">{item["Motivo"]}</span>' if item["Motivo"] else ""
-            c_info.markdown(
-                f'<div class="cart-row">{cod_html}{item["Articulo"]}{mot_html}</div>',
-                unsafe_allow_html=True
-            )
+            c_info.markdown(f'<div class="cart-row">{cod_html}{item["Articulo"]}{mot_html}</div>', unsafe_allow_html=True)
             if c_del.button("🗑️", key=f"del_{idx}", use_container_width=True):
                 st.session_state.carrito.pop(idx)
                 st.rerun()
 
         st.write("")
         if st.button("🚀 ENVIAR PEDIDO FINAL", type="primary", use_container_width=True):
-            if not st.session_state.carrito:
-                st.error("El carrito está vacío.")
-            else:
-                with st.spinner("Enviando pedido de forma segura..."):
-                    try:
-                        URL_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSeNGtbC5IpMWrarbt_1GQS82aOZ4V3henxp5_NRP4vOwrss4g/formResponse"
-                        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+            with st.spinner("Enviando pedido de forma segura..."):
+                try:
+                    URL_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSeNGtbC5IpMWrarbt_1GQS82aOZ4V3henxp5_NRP4vOwrss4g/formResponse"
+                    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+                    exito_envio = True
+                    for item in st.session_state.carrito:
+                        payload = {
+                            "entry.1052421295": str(item["ID_Interno"]),
+                            "entry.86333906":   str(item["Fecha"]),
+                            "entry.1798143717": str(item["Email"]),
+                            "entry.381395396":  str(item["Nombre"]),
+                            "entry.685831799":  str(item["Apellido"]),
+                            "entry.23641309":   str(item["DNI"]),
+                            "entry.1804489317": str(item["Codigo"]),
+                            "entry.1081571862": str(item["Articulo"]),
+                            "entry.114180891":  str(item["Cantidad"]),
+                            "entry.749797592":  str(item["Motivo"]),
+                            "entry.812145108":  str(st.session_state.seccion)
+                        }
+                        r = requests.post(URL_FORM, data=payload, headers=headers, timeout=10)
+                        if r.status_code not in [200, 302]:
+                            exito_envio = False
 
-                        exito_envio = True
-                        for item in st.session_state.carrito:
-                            payload = {
-                                "entry.1052421295": str(item["ID_Interno"]),
-                                "entry.86333906":   str(item["Fecha"]),
-                                "entry.1798143717": str(item["Email"]),
-                                "entry.381395396":  str(item["Nombre"]),
-                                "entry.685831799":  str(item["Apellido"]),
-                                "entry.23641309":   str(item["DNI"]),
-                                "entry.1804489317": str(item["Codigo"]),
-                                "entry.1081571862": str(item["Articulo"]),
-                                "entry.114180891":  str(item["Cantidad"]),
-                                "entry.749797592":  str(item["Motivo"]),
-                                "entry.812145108":  str(st.session_state.seccion)
-                            }
-                            r = requests.post(URL_FORM, data=payload, headers=headers, timeout=10)
-                            if r.status_code not in [200, 302]:
-                                exito_envio = False
+                    if exito_envio and st.session_state.seccion == "Materiales":
+                        try:
+                            tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                            hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
+                            df_auth = conn.read(worksheet="Autorizaciones", ttl=0).dropna(how='all')
+                            df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                            df_auth.loc[df_auth['DNI'] == str(dni_actual), 'Estado'] = f"bloqueado_{hoy_str}"
+                            conn.update(worksheet="Autorizaciones", data=df_auth)
+                            leer_autorizaciones.clear()
+                        except:
+                            pass
 
-                        if exito_envio and st.session_state.seccion == "Materiales":
-                            try:
-                                tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
-                                hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
-                                df_auth = conn.read(worksheet="Autorizaciones", ttl=0).dropna(how='all')
-                                df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-                                df_auth.loc[df_auth['DNI'] == str(dni_actual), 'Estado'] = f"bloqueado_{hoy_str}"
-                                conn.update(worksheet="Autorizaciones", data=df_auth)
-                                leer_autorizaciones.clear()
-                            except: pass
-
-                        if exito_envio:
-                            leer_pedidos.clear()
-                            st.success(f"✅ Pedido enviado correctamente.")
-                            st.session_state.carrito = []
-                            time.sleep(1.5)
-                            st.session_state.seccion = "Menu"
-                            st.rerun()
-                        else:
-                            st.error("❌ Falló la conexión con el servidor de Google.")
-
-                    except Exception as e:
-                        st.error(f"Error crítico: {e}")
+                    if exito_envio:
+                        leer_pedidos.clear()
+                        st.success("✅ Pedido enviado correctamente.")
+                        st.session_state.carrito = []
+                        time.sleep(1.5)
+                        st.session_state.seccion = "Menu"
+                        st.rerun()
+                    else:
+                        st.error("❌ Falló la conexión con el servidor de Google.")
+                except Exception as e:
+                    st.error(f"Error crítico: {e}")
