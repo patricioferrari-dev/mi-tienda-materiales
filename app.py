@@ -464,41 +464,29 @@ if not st.session_state.autenticado:
             st.session_state.ver_medidores = False
             st.rerun()
 
-        opciones_tec = []
-        try:
-            df_tec = leer_tecnicos().copy()
-            for _, row in df_tec.iterrows():
-                nom_t = f"{str(row.get('Apellido', '')).strip()} {str(row.get('Nombre', '')).strip()}".strip()
-                if nom_t and nom_t not in opciones_tec:
-                    opciones_tec.append(nom_t)
-        except Exception:
-            pass
+        cols_med = ["MODELO", "NUMERO DE SERIE", "TECNICO"]
+
+        def cargar_grilla_medidores():
+            try:
+                df_m = conn.read(worksheet="Medidores", ttl=0).dropna(how='all')
+                for col in cols_med:
+                    if col not in df_m.columns:
+                        df_m[col] = ""
+                return df_m[cols_med]
+            except Exception:
+                return pd.DataFrame(columns=cols_med)
 
         with st.form("form_medidores_publico", clear_on_submit=True):
-            if opciones_tec:
-                tec_sel = st.selectbox("TECNICO:", ["— Escribir manual —"] + opciones_tec)
-                tecnico_txt = st.text_input("Nombre del técnico:").strip() if tec_sel == "— Escribir manual —" else tec_sel
-            else:
-                tecnico_txt = st.text_input("TECNICO:").strip()
-
             modelo_txt = st.text_input("MODELO:").strip()
             serie_txt = st.text_input("NUMERO DE SERIE:").strip()
+            tecnico_txt = st.text_input("TECNICO:").strip()
 
             if st.form_submit_button("💾 GUARDAR MEDIDOR", type="primary", use_container_width=True):
                 if not modelo_txt or not serie_txt or not tecnico_txt:
                     st.error("⚠️ Completá MODELO, NUMERO DE SERIE y TECNICO.")
                 else:
                     try:
-                        try:
-                            df_med = conn.read(worksheet="Medidores", ttl=0).dropna(how='all')
-                        except Exception:
-                            df_med = pd.DataFrame(columns=["MODELO", "NUMERO DE SERIE", "TECNICO"])
-
-                        for col in ["MODELO", "NUMERO DE SERIE", "TECNICO"]:
-                            if col not in df_med.columns:
-                                df_med[col] = ""
-                        df_med = df_med[["MODELO", "NUMERO DE SERIE", "TECNICO"]]
-
+                        df_med = cargar_grilla_medidores()
                         nueva_fila = pd.DataFrame([{
                             "MODELO": modelo_txt,
                             "NUMERO DE SERIE": serie_txt,
@@ -506,10 +494,14 @@ if not st.session_state.autenticado:
                         }])
                         conn.update(worksheet="Medidores", data=pd.concat([df_med, nueva_fila], ignore_index=True))
                         st.success(f"✅ Guardado: **{modelo_txt}** · Serie **{serie_txt}** · **{tecnico_txt}**.")
+                        st.rerun()
                     except Exception as e:
                         st.error(f"❌ Error al guardar en Medidores: {e}")
-        st.stop()
 
+        st.markdown('<div class="section-label">Registro en hoja Medidores</div>', unsafe_allow_html=True)
+        df_grilla = cargar_grilla_medidores()
+        st.dataframe(df_grilla, use_container_width=True, hide_index=True)
+        st.stop()
     if st.session_state.reestablecer:
         st.title("🔑 Asignar Acceso")
         user = st.session_state.user_a_reestablecer
