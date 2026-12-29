@@ -465,53 +465,47 @@ if not st.session_state.autenticado:
             st.rerun()
 
         opciones_tec = []
-        mapa_tec = {}
         try:
             df_tec = leer_tecnicos().copy()
             for _, row in df_tec.iterrows():
-                dni_t = limpiar_dni(row.get('DNI', ''))
                 nom_t = f"{str(row.get('Apellido', '')).strip()} {str(row.get('Nombre', '')).strip()}".strip()
-                if nom_t or dni_t:
-                    etiqueta = f"{nom_t} (DNI {dni_t})".strip()
-                    opciones_tec.append(etiqueta)
-                    mapa_tec[etiqueta] = (nom_t, dni_t)
+                if nom_t and nom_t not in opciones_tec:
+                    opciones_tec.append(nom_t)
         except Exception:
             pass
 
         with st.form("form_medidores_publico", clear_on_submit=True):
             if opciones_tec:
-                tec_sel = st.selectbox("Técnico:", ["— Escribir manual —"] + opciones_tec)
-                if tec_sel == "— Escribir manual —":
-                    tecnico_txt = st.text_input("Nombre y Apellido del técnico:").strip()
-                    dni_txt = st.text_input("DNI (opcional):").strip()
-                else:
-                    tecnico_txt, dni_txt = mapa_tec[tec_sel]
+                tec_sel = st.selectbox("TECNICO:", ["— Escribir manual —"] + opciones_tec)
+                tecnico_txt = st.text_input("Nombre del técnico:").strip() if tec_sel == "— Escribir manual —" else tec_sel
             else:
-                tecnico_txt = st.text_input("Técnico (Nombre y Apellido):").strip()
-                dni_txt = st.text_input("DNI (opcional):").strip()
+                tecnico_txt = st.text_input("TECNICO:").strip()
 
-            medidor_txt = st.text_input("Número / Código de medidor:").strip()
+            modelo_txt = st.text_input("MODELO:").strip()
+            serie_txt = st.text_input("NUMERO DE SERIE:").strip()
 
             if st.form_submit_button("💾 GUARDAR MEDIDOR", type="primary", use_container_width=True):
-                if not tecnico_txt or not medidor_txt:
-                    st.error("⚠️ Completá el técnico y el medidor.")
+                if not modelo_txt or not serie_txt or not tecnico_txt:
+                    st.error("⚠️ Completá MODELO, NUMERO DE SERIE y TECNICO.")
                 else:
                     try:
-                        tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
-                        ahora = datetime.now(tz_ba).strftime("%d/%m/%Y %H:%M:%S")
                         try:
                             df_med = conn.read(worksheet="Medidores", ttl=0).dropna(how='all')
                         except Exception:
-                            df_med = pd.DataFrame(columns=["Fecha", "Tecnico", "DNI", "Medidor"])
+                            df_med = pd.DataFrame(columns=["MODELO", "NUMERO DE SERIE", "TECNICO"])
+
+                        for col in ["MODELO", "NUMERO DE SERIE", "TECNICO"]:
+                            if col not in df_med.columns:
+                                df_med[col] = ""
+                        df_med = df_med[["MODELO", "NUMERO DE SERIE", "TECNICO"]]
 
                         nueva_fila = pd.DataFrame([{
-                            "Fecha": ahora,
-                            "Tecnico": tecnico_txt,
-                            "DNI": limpiar_dni(dni_txt),
-                            "Medidor": medidor_txt
+                            "MODELO": modelo_txt,
+                            "NUMERO DE SERIE": serie_txt,
+                            "TECNICO": tecnico_txt
                         }])
                         conn.update(worksheet="Medidores", data=pd.concat([df_med, nueva_fila], ignore_index=True))
-                        st.success(f"✅ Medidor **{medidor_txt}** asignado a **{tecnico_txt}**.")
+                        st.success(f"✅ Guardado: **{modelo_txt}** · Serie **{serie_txt}** · **{tecnico_txt}**.")
                     except Exception as e:
                         st.error(f"❌ Error al guardar en Medidores: {e}")
         st.stop()
