@@ -893,37 +893,84 @@ if st.session_state.seccion == "Admin":
         "📊 MÉTRICAS"
     ])
 
-    with tab_a1:
-        try:
-            df_auth = leer_autorizaciones().copy()
-            df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-            
-            lista_dnis = df_auth['DNI'].tolist()
-            dni_sel = st.selectbox("Seleccioná el DNI del técnico:", lista_dnis, key="adm_dni_auth")
-            estado_actual = df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'].values[0]
-            st.info(f"Estado actual: **{estado_actual}**")
+    with tab1:
+    stock_actual_tec = {}
+    topes_activos = {}
+    if st.session_state.seccion == "Materiales":
+        stock_actual_tec = obtener_stock_tecnico_dict(st.session_state.datos_usuario)
+        topes_activos = obtener_topes_activos()
 
-            c1, c2 = st.columns(2)
-            if c1.button("✅ Habilitar (extra hoy hasta 16 hs)", use_container_width=True):
-                tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
-                hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
-                df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = f"extra_{hoy_str}"
-                conn.update(worksheet="Autorizaciones", data=df_auth)
-                leer_autorizaciones.clear()
-                st.success(f"DNI {dni_sel} habilitado hasta las 16:00 hs de hoy.")
-                time.sleep(1)
-                st.rerun()
+    CANTIDAD_FIJA_POR_CODIGO = {"30032": 305}
 
-            if c2.button("🚫 Bloquear", use_container_width=True):
-                df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'] = "bloqueado"
-                conn.update(worksheet="Autorizaciones", data=df_auth)
-                leer_autorizaciones.clear()
-                st.warning(f"DNI {dni_sel} bloqueado.")
-                time.sleep(1)
-                st.rerun()
-        except Exception as e:
-            st.error(f"Error al leer Autorizaciones: {e}")
+    sel_preview = st.selectbox("Elegir Artículo:", items, key="sel_art_preview")
+    cod_preview = sel_preview.split(" | ")[0].strip() if " | " in sel_preview else ""
+    es_fijo = (st.session_state.seccion == "Materiales") and (cod_preview in CANTIDAD_FIJA_POR_CODIGO)
+    cant_fija = CANTIDAD_FIJA_POR_CODIGO.get(cod_preview, 1)
 
+    if es_fijo:
+        st.info(f"🔒 El código **{cod_preview}** tiene cantidad obligatoria de **{cant_fija}** unidades.")
+
+    with st.form("f_registro", clear_on_submit=True):
+        st.caption(f"Artículo seleccionado: **{sel_preview}**")
+        cant = st.number_input(
+            "Cantidad:",
+            min_value=cant_fija if es_fijo else 1,
+            max_value=cant_fija if es_fijo else None,
+            step=1,
+            value=cant_fija if es_fijo else 1,
+            disabled=es_fijo,
+        )
+        motivo = ""
+        if st.session_state.seccion in ["Herramientas", "Indumentaria"]:
+            motivo = st.selectbox("Motivo:", ["Desgaste", "Perdido", "Nunca entregado"])
+
+        if st.form_submit_button("AGREGAR AL RESUMEN", use_container_width=True):
+            sel = sel_preview
+            articulo_limpio = sel.split(" | ")[-1] if " | " in sel else sel
+            cod_e = sel.split(" | ")[0].strip() if " | " in sel else ""
+
+            cant_final = CANTIDAD_FIJA_POR_CODIGO.get(cod_e, int(cant)) if st.session_state.seccion == "Materiales" else int(cant)
+
+            if any(i['Articulo'] == articulo_limpio for i in st.session_state.carrito):
+                st.warning("El artículo ya está en el resumen.")
+            else:
+                puede_agregar = True
+                if st.session_state.seccion == "Materiales" and cod_e in topes_activos:
+                    stock_hoy = stock_actual_tec.get(cod_e, 0)
+                    tope_max = topes_activos[cod_e]
+                    disponible = max(0, tope_max - stock_hoy)
+
+                    if stock_hoy + cant_final > tope_max:
+                        puede_agregar = False
+                        if disponible == 0:
+                            st.error(
+                                f"🚫 **[{cod_e}] {articulo_limpio}** — No podés pedir por sobre-stock. "
+                                f"Actualmente tenés **{stock_hoy}** y el tope máximo es **{tope_max}**."
+                            )
+                        else:
+                            st.error(
+                                f"🚫 **[{cod_e}] {articulo_limpio}** — No podés pedir por sobre-stock. "
+                                f"Tenés **{stock_hoy}**, el tope es **{tope_max}**. "
+                                f"Como máximo podés pedir **{disponible}**."
+                            )
+
+                if puede_agregar:
+                    tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                    ahora_ba = datetime.now(tz_ba).strftime("%d/%m/%Y %H:%M")
+
+                    st.session_state.carrito.append({
+                        "ID_Interno": str(uuid.uuid4())[:8],
+                        "Fecha": ahora_ba,
+                        "Email": st.session_state.datos_usuario.get('Email'),
+                        "Nombre": st.session_state.datos_usuario.get('Nombre'),
+                        "Apellido": st.session_state.datos_usuario.get('Apellido'),
+                        "DNI": str(dni_actual),
+                        "Codigo": str(cod_e),
+                        "Articulo": articulo_limpio,
+                        "Cantidad": int(cant_final),
+                        "Motivo": motivo,
+                    })
+                    st.rerun()
     with tab_a2:
         try:
             df_db = leer_tecnicos().copy()
