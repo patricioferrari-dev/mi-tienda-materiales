@@ -1171,21 +1171,40 @@ if st.session_state.seccion == "Admin":
 
                 st.divider()
 
-                # 5. Desglose: ¿Quién pidió un material puntual en los últimos 30 días?
+                # 5. Desglose: ¿Quién pidió cada material (Últimos 30 días)?
                 st.markdown('<div class="section-label">🔍 Ver quién pidió cada material (Últimos 30 días)</div>', unsafe_allow_html=True)
-                if col_art and not df_mes.empty:
-                    mats_mes = sorted(df_mes[col_art].dropna().astype(str).unique().tolist())
-                    mat_consulta = st.selectbox("Elegí un material para ver el detalle:", mats_mes, key="adm_mat_detalle")
+                col_sec = next((c for c, u in cols_u.items() if "SEC" in u), None)
 
-                    df_detalle = (
-                        df_mes[df_mes[col_art].astype(str) == mat_consulta]
-                        .groupby('_tecnico')['_cant_num']
-                        .sum()
-                        .sort_values(ascending=False)
-                        .reset_index()
-                    )
-                    df_detalle.columns = ["Técnico", "Unidades pedidas"]
-                    st.dataframe(df_detalle, use_container_width=True, hide_index=True)
+                if col_art and not df_mes.empty:
+                    if col_sec:
+                        df_mes_mat = df_mes[df_mes[col_sec].astype(str).str.strip().str.lower() == "materiales"].copy()
+                    else:
+                        # Respaldo si la hoja no tiene columna de sección: solo códigos de Materiales
+                        cods_mat = set(TOPES_MATERIALES.keys())
+                        df_mes_mat = df_mes[df_mes['_fecha_str'].notna()].copy()
+                        if col_art:
+                            cod_fila = df_mes_mat[col_art].astype(str).str.split(" | ").str[0].str.strip()
+                            df_mes_mat = df_mes_mat[cod_fila.isin(cods_mat)]
+
+                    if df_mes_mat.empty:
+                        st.info("No hay pedidos de Materiales en los últimos 30 días.")
+                    else:
+                        mats_mes = sorted(df_mes_mat[col_art].dropna().astype(str).unique().tolist())
+                        mat_consulta = st.selectbox(
+                            "Elegí un material para ver el detalle:",
+                            mats_mes,
+                            key="adm_mat_detalle"
+                        )
+
+                        df_detalle = (
+                            df_mes_mat[df_mes_mat[col_art].astype(str) == mat_consulta]
+                            .groupby('_tecnico')['_cant_num']
+                            .sum()
+                            .sort_values(ascending=False)
+                            .reset_index()
+                        )
+                        df_detalle.columns = ["Técnico", "Unidades pedidas"]
+                        st.dataframe(df_detalle, use_container_width=True, hide_index=True)
 
         except Exception as e:
             st.error(f"Error al generar métricas: {e}")
