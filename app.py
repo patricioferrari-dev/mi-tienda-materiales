@@ -292,6 +292,7 @@ if 'user_a_reestablecer' not in st.session_state: st.session_state.user_a_reesta
 if 'seccion' not in st.session_state: st.session_state.seccion = "Menu"
 if 'carrito' not in st.session_state: st.session_state.carrito = []
 if 'ver_medidores' not in st.session_state: st.session_state.ver_medidores = False
+if 'avisos_entrada_ok' not in st.session_state: st.session_state.avisos_entrada_ok = set()
 
 conn = st.connection("gsheets", type=GSheetsConnection)
 
@@ -417,7 +418,41 @@ listas = {
     "Indumentaria": ["REMERA S", "REMERA M", "REMERA L", "REMERA XL", "REMERA XXL", "REMERA XXXL", "REMERA XXXXL", "BUZO S", "BUZO M", "BUZO L", "BUZO XL", "BUZO XXL", "BUZO XXXL", "BUZO XXXXL", "PANTALON 38", "PANTALON 40", "PANTALON 42", "PANTALON 44", "PANTALON 46", "PANTALON 48", "PANTALON 50", "PANTALON 52", "PANTALON 54", "PANTALON 56", "PANTALON 58", "PANTALON 60", "PANTALON 62"],
     "Insumos_Libreria": ["Resma A4", "Lapicera Azul"],
     "Insumos_Limpieza": ["BOLSON HIGIENICO", "BOLSA RESIDUO 100x110", "DESODORANTE PISOS FLORES DE PRIMAVERA 5L", "JABON LIQUIDO 5L", "LAVANDINA CONCENTRADA 5L", "ESPONJA MORTIMER CUADRICULADA", "DESODORANTE DE AMBIENTE EN AEROSOL", "PASTILLA INODORO", "TOALLA INTERCALADAS 20X24CM MANO", "LUSTRAMUEBLES", "FRANELA", "REJILLA", "GUANTES GRANDES N°10", "BOLSA RESIDUO 50x70", "VALLERINA", "CIF BAÑO POWER CREAM GATILLO", "Limpiador Liquido Desinfectante Lysoform", "Mata Cucarachas", "Trapo de Piso", "Mopa", "Secador de piso + Palo mediano"],
-}  
+}
+
+# 3.5. AVISOS AL INGRESAR (ANTES DE INGRESAR, REGISTRAR O MEDIDORES)
+if not st.session_state.autenticado:
+    try:
+        df_av_ent = leer_avisos().copy()
+        if not df_av_ent.empty:
+            for idx, fila in df_av_ent.iterrows():
+                activo = str(fila.get('Activo', '')).strip().upper()
+                mensaje = str(fila.get('Mensaje', '')).strip()
+                raw_destino = fila.get('DNI_Destino', '')
+                es_general = pd.isna(raw_destino) or str(raw_destino).strip().upper() in ["", "TODOS"]
+                if activo != "SI" or not mensaje or not es_general:
+                    continue
+
+                id_av = str(fila.get('ID_Aviso', '')).strip() or f"AV_ENT_{idx}"
+                if id_av in st.session_state.avisos_entrada_ok:
+                    continue
+
+                st.markdown(f"""
+                    <div style="background-color: #fee2e2; border: 2px solid #ef4444; border-radius: 14px; padding: 22px 18px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">
+                        <h3 style="color: #b91c1c; margin: 0 0 14px 0; font-size: 19px; font-weight: 700;">⚠️ AVISO IMPORTANTE</h3>
+                        <div style="background-color: #ffffff; border: 1px solid #ef4444; border-radius: 10px; padding: 18px 16px;">
+                            <p style="font-size: 22px; color: #0f172a; font-weight: 700; margin: 0; line-height: 1.4;">{mensaje}</p>
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
+                st.write("")
+                if st.button("✅ HE LEÍDO Y ENTENDIDO", key=f"btn_ent_{id_av}", use_container_width=True, type="primary"):
+                    st.session_state.avisos_entrada_ok.add(id_av)
+                    registrar_log("ENTRADA", "-", "AVISO_LEIDO", "Avisos", f"ID: {id_av}")
+                    st.rerun()
+                st.stop()
+    except Exception:
+        pass
 
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
@@ -441,6 +476,129 @@ if not st.session_state.autenticado:
 
         st.dataframe(df_med, use_container_width=True, hide_index=True)
         st.stop()
+
+    if st.session_state.reestablecer:
+        st.title("🔑 Asignar Acceso")
+        user = st.session_state.user_a_reestablecer
+        dni_limpio_user = limpiar_dni(user.get('DNI', ''))
+        st.info(f"Usuario: {user.get('Nombre')} {user.get('Apellido')} (DNI: {dni_limpio_user})")
+        
+        with st.form("form_reset"):
+            n_mail = st.text_input("Asignar Email:").strip().lower()
+            n_cel = st.text_input("Celular (10 dígitos):").strip()
+            nueva_p = st.text_input("Nueva Contraseña:", type="password")
+            confirm_p = st.text_input("Confirmar Contraseña:", type="password")
+            
+            if st.form_submit_button("GUARDAR Y ACTIVAR CUENTA"):
+                cel_limpio = n_cel.replace(" ", "").replace("-", "").replace(".", "")
+                
+                if not es_email_valido(n_mail): 
+                    st.error("⚠️ Email no válido.")
+                elif len(cel_limpio) != 10: 
+                    st.error("⚠️ El celular debe tener 10 dígitos.")
+                elif nueva_p != confirm_p: 
+                    st.error("⚠️ Las contraseñas no coinciden.")
+                else:
+                    with st.spinner("Actualizando base de datos..."):
+                        # Leemos la base de datos fresca antes de actualizar
+                        df_db = conn.read(worksheet="DB_Tecnicos", ttl=0).dropna(how='all')
+                        
+                        # --- LIMPIEZA DE DECIMALES (.0) Y CONVERSIÓN A TEXTO ---
+                        for col in ['DNI', 'Celular', 'Contrasena']:
+                            if col in df_db.columns:
+                                df_db[col] = df_db[col].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                        
+                        # Buscamos el índice del usuario
+                        idx = -1
+                        for i, row in df_db.iterrows():
+                            if limpiar_dni(row['DNI']) == dni_limpio_user:
+                                idx = i
+                                break
+                        
+                        if idx != -1:
+                            # Asignamos nuevos valores
+                            df_db.at[idx, 'Contrasena'] = str(nueva_p)
+                            df_db.at[idx, 'Email'] = str(n_mail)
+                            df_db.at[idx, 'Celular'] = str(cel_limpio)
+                            
+                            # Guardamos en Google Sheets
+                            conn.update(worksheet="DB_Tecnicos", data=df_db)
+                            
+                            registrar_log(f"{user.get('Nombre')} {user.get('Apellido')}", dni_limpio_user, "REGISTRO_EXITOSO", "Acceso", "Cuenta activada")
+                            st.success("✅ Cuenta activada.")
+                            st.session_state.reestablecer = False
+                            time.sleep(2)
+                            st.rerun()
+                        else:
+                            st.error("❌ Error: No se encontró el DNI en la base para actualizar.")
+
+    elif st.session_state.modo_registro:
+        st.title("📝 Registro de Usuario")
+        with st.form("form_padron"):
+            dni_input = st.text_input("DNI (Sin puntos):").strip().replace(".", "")
+            if st.form_submit_button("VERIFICAR PADRÓN"):
+                df_db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
+                encontrado = False
+                for _, row in df_db.iterrows():
+                    if limpiar_dni(row['DNI']) == dni_input:
+                        encontrado = True
+                        pass_existente = str(row.get('Contrasena', '')).strip().lower()
+                        if pass_existente not in ["", "nan", "none"]:
+                            st.error("⚠️ Este DNI ya tiene una cuenta activa.")
+                        else:
+                            st.session_state.user_a_reestablecer = row.to_dict()
+                            st.session_state.reestablecer = True
+                            st.session_state.modo_registro = False
+                            st.rerun()
+                        break
+                if not encontrado: st.error("🚫 DNI no encontrado en el padrón.")
+        if st.button("⬅️ Volver"): 
+            st.session_state.modo_registro = False
+            st.rerun()
+
+    else:
+        st.title("🔐 Acceso SGM")
+        u_id = st.text_input("Email o DNI:").strip().lower()
+        u_pass = st.text_input("Contraseña:", type="password").strip()
+        c1, c2, c3 = st.columns(3)
+        
+        if c1.button("Ingresar", use_container_width=True):
+            db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
+            user_match = None
+            
+            # Buscamos coincidencia por Email o DNI
+            for _, row in db.iterrows():
+                email_db = str(row.get('Email', '')).lower().strip()
+                dni_db = limpiar_dni(row.get('DNI', ''))
+                if email_db == u_id or dni_db == u_id:
+                    user_match = row
+                    break
+            
+            if user_match is not None:
+                real_pass = str(user_match.get('Contrasena', '')).strip()
+                # Si no tiene contraseña, mandarlo a activar cuenta
+                if real_pass.lower() in ["", "nan", "none"]:
+                    st.session_state.user_a_reestablecer = user_match.to_dict()
+                    st.session_state.reestablecer = True
+                    st.rerun()
+                elif real_pass == u_pass:
+                    st.session_state.autenticado = True
+                    st.session_state.datos_usuario = user_match.to_dict()
+                    registrar_log(f"{user_match.get('Nombre')} {user_match.get('Apellido')}", u_id, "LOGIN_EXITOSO", "Acceso")
+                    st.rerun()
+                else: 
+                    st.error("❌ Contraseña incorrecta.")
+            else: 
+                st.error("❌ Usuario no encontrado.")
+                
+        if c2.button("Registrarme", use_container_width=True): 
+            st.session_state.modo_registro = True
+            st.rerun()
+
+        if c3.button("MEDIDORES", use_container_width=True):
+            st.session_state.ver_medidores = True
+            st.rerun()
+    st.stop()
 
     if st.session_state.reestablecer:
         st.title("🔑 Asignar Acceso")
