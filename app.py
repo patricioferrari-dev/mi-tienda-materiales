@@ -285,13 +285,13 @@ def limpiar_dni(valor):
     return v
 
 # 3. ESTADOS DE SESIÓN
-# 3. ESTADOS DE SESIÓN
 if 'autenticado' not in st.session_state: st.session_state.autenticado = False
 if 'modo_registro' not in st.session_state: st.session_state.modo_registro = False
 if 'reestablecer' not in st.session_state: st.session_state.reestablecer = False
 if 'user_a_reestablecer' not in st.session_state: st.session_state.user_a_reestablecer = None
 if 'seccion' not in st.session_state: st.session_state.seccion = "Menu"
 if 'carrito' not in st.session_state: st.session_state.carrito = []
+if 'ver_medidores' not in st.session_state: st.session_state.ver_medidores = False
 
 conn = st.connection("gsheets", type=GSheetsConnection)
 
@@ -421,6 +421,27 @@ listas = {
 
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
+    if st.session_state.ver_medidores:
+        st.title("📡 Medidores")
+        if st.button("⬅️ Volver", use_container_width=True):
+            st.session_state.ver_medidores = False
+            st.rerun()
+
+        cols_med = ["MODELO", "NUMERO DE SERIE", "TECNICO"]
+        try:
+            df_med = conn.read(worksheet="Medidores", ttl=0).dropna(how='all').copy()
+            df_med.columns = [str(c).strip().upper() for c in df_med.columns]
+            for col in cols_med:
+                if col not in df_med.columns:
+                    df_med[col] = ""
+            df_med = df_med[cols_med].fillna("").replace({"None": "", "none": "", "nan": "", "NaN": ""})
+        except Exception as e:
+            st.error(f"Error al leer Medidores: {e}")
+            df_med = pd.DataFrame(columns=cols_med)
+
+        st.dataframe(df_med, use_container_width=True, hide_index=True)
+        st.stop()
+
     if st.session_state.reestablecer:
         st.title("🔑 Asignar Acceso")
         user = st.session_state.user_a_reestablecer
@@ -504,7 +525,7 @@ if not st.session_state.autenticado:
         st.title("🔐 Acceso SGM")
         u_id = st.text_input("Email o DNI:").strip().lower()
         u_pass = st.text_input("Contraseña:", type="password").strip()
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         
         if c1.button("Ingresar", use_container_width=True):
             db = conn.read(worksheet="DB_Tecnicos", ttl=60).dropna(how='all')
@@ -537,6 +558,10 @@ if not st.session_state.autenticado:
                 
         if c2.button("Registrarme", use_container_width=True): 
             st.session_state.modo_registro = True
+            st.rerun()
+
+        if c3.button("MEDIDORES", use_container_width=True):
+            st.session_state.ver_medidores = True
             st.rerun()
     st.stop()
 # --- 4.5. AVISO OBLIGATORIO DESDE GOOGLE SHEETS ---
