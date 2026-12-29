@@ -883,6 +883,76 @@ listas = {
 }
 items = listas.get(st.session_state.seccion, [])
 
+# Tope máximo de stock permitido por código de material (ajustá los números a tu criterio)
+TOPES_MATERIALES = {
+    "13010": 5,    # CONTROL REMOTO POR VOZ V1
+    "30032": 200,  # CABLE COAXIL RG6
+    "30035": 100,  # CABLE COAXIL RG11
+    "30059": 5,    # CABLE DROP 1FO 100 M
+    "30073": 3,    # CABLE DROP 1FO 300 M
+    "31025": 200,  # PRECINTO PLÁSTICO NEGRO
+    "31026": 100,  # TARUGO DE 8MM
+    "31027": 100,  # PITON CON TOPE
+    "31034": 20,   # MORSETO DE 1 BULON
+    "31154": 50,   # ETIQUETA DE IDENTIFICACION DROP FO
+    "31178": 50,   # ETIQUETA BLANCA FO
+    "32085": 50,   # PASAPARED BLANCO PARA RG6
+    "32098": 3,    # SILOC TRANSPARENTE
+    "35042": 50,   # PRECINTO S20 AZUL FO
+    "45207": 20,   # PATCH FO
+    "51044": 10,   # FUENTE P/DECO SAGEMCOM HD
+    "51051": 10,   # FUENTE ALIMENTACION MODEM
+    "51075": 10,   # FUENTE 377
+    "51059": 15,   # CAJA TERMINAL OPTICA (ROSETA)
+    "51213": 10,   # FUENTE MESH
+    "70016": 20,   # CABLE DE RED UTP
+    "70098": 20,   # CABLE HDMI
+    "70220": 10,   # CABLE RCA A PLUG 3,5
+    "87025": 100,  # CONECTOR DE COMPRESIÓN RG6
+    "87026": 100,  # O´RING PARA CONECTORES RG6
+    "87031": 20,   # SPLITTER DE 3 BOCAS
+    "87099": 30,   # CONECTOR MECANICO SC/APC
+    "87100": 10,   # CONECTOR RG11
+    "90002": 20,   # PILA AAA
+    "90071": 5,    # CINTA AUTOVULCANIZANTE
+    "90072": 100,  # GRAMPA NEGRA CON CLAVO
+    "90090": 20,   # DIVISOR DE 2 BOCAS - SPLITTER X2
+    "90106": 20,   # FILTRO 102HR
+}
+
+def obtener_stock_tecnico_dict(datos_usuario):
+    """Devuelve un diccionario {codigo: cantidad_actual} para el técnico logueado."""
+    stock_dict = {}
+    try:
+        df_stock = leer_stock().copy()
+        df_stock.columns = [str(c).strip().upper() for c in df_stock.columns]
+
+        nom = str(datos_usuario.get('Nombre', '')).strip().upper()
+        ape = str(datos_usuario.get('Apellido', '')).strip().upper()
+        clave_ape_nom = f"{ape} {nom}".strip()
+        clave_nom_ape = f"{nom} {ape}".strip()
+
+        col_tecnico = next(
+            (c for c in df_stock.columns if c == clave_ape_nom or c == clave_nom_ape),
+            None
+        )
+        if not col_tecnico and ape:
+            primer_nom = nom.split()[0] if nom else ""
+            col_tecnico = next(
+                (c for c in df_stock.columns if ape in c and (not primer_nom or primer_nom in c)),
+                None
+            )
+
+        if col_tecnico:
+            col_cod = next((c for c in df_stock.columns if "COD" in c or "CÓD" in c), df_stock.columns[0])
+            for _, row in df_stock.iterrows():
+                cod = str(row.get(col_cod, '')).replace('.0', '').strip()
+                val = pd.to_numeric(row.get(col_tecnico, 0), errors='coerce')
+                stock_dict[cod] = int(val) if pd.notna(val) else 0
+    except Exception:
+        pass
+    return stock_dict
+    
 # --- PANTALLA: SOLO LECTURA DEL STOCK ACTUAL DEL TÉCNICO ---
 if st.session_state.seccion == "MiStock":
     try:
@@ -966,6 +1036,11 @@ if st.session_state.seccion == "MiStock":
 tab1, tab2 = st.tabs(["📝 REGISTRAR", "📋 RESUMEN"])
 
 with tab1:
+    # Cargamos el stock actual del técnico una sola vez (desde caché, 0 llamadas extra)
+    stock_actual_tec = {}
+    if st.session_state.seccion == "Materiales":
+        stock_actual_tec = obtener_stock_tecnico_dict(st.session_state.datos_usuario)
+
     with st.form("f_registro", clear_on_submit=True):
         sel = st.selectbox("Elegir Artículo:", items)
         cant = st.number_input("Cantidad:", min_value=1, step=1, value=1)
@@ -975,26 +1050,49 @@ with tab1:
             
         if st.form_submit_button("AGREGAR AL RESUMEN", use_container_width=True):
             articulo_limpio = sel.split(" | ")[-1] if " | " in sel else sel
+            cod_e = sel.split(" | ")[0].strip() if " | " in sel else ""
+
             if any(i['Articulo'] == articulo_limpio for i in st.session_state.carrito):
                 st.warning("El artículo ya está en el resumen.")
             else:
-                cod_e = sel.split(" | ")[0] if " | " in sel else ""
-                tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
-                ahora_ba = datetime.now(tz_ba).strftime("%d/%m/%Y %H:%M")
+                # --- VALIDACIÓN DE SOBRE-STOCK (SOLO PARA MATERIALES) ---
+                puede_agregar = True
+                if st.session_state.seccion == "Materiales" and cod_e in TOPES_MATERIALES:
+                    stock_hoy = stock_actual_tec.get(cod_e, 0)
+                    tope_max = TOPES_MATERIALES[cod_e]
+                    disponible = max(0, tope_max - stock_hoy)
 
-                st.session_state.carrito.append({
-                    "ID_Interno": str(uuid.uuid4())[:8],
-                    "Fecha": ahora_ba, 
-                    "Email": st.session_state.datos_usuario.get('Email'),
-                    "Nombre": st.session_state.datos_usuario.get('Nombre'),
-                    "Apellido": st.session_state.datos_usuario.get('Apellido'),
-                    "DNI": str(dni_actual),
-                    "Codigo": str(cod_e),
-                    "Articulo": articulo_limpio, 
-                    "Cantidad": int(cant), 
-                    "Motivo": motivo
-                })
-                st.rerun()
+                    if stock_hoy + int(cant) > tope_max:
+                        puede_agregar = False
+                        if disponible == 0:
+                            st.error(
+                                f"🚫 **No podés pedir por sobre-stock.** "
+                                f"Actualmente tenés **{stock_hoy}** y el tope máximo es **{tope_max}**."
+                            )
+                        else:
+                            st.error(
+                                f"🚫 **No podés pedir por sobre-stock.** "
+                                f"Tenés **{stock_hoy}**, el tope es **{tope_max}**. "
+                                f"Como máximo podés pedir **{disponible}**."
+                            )
+
+                if puede_agregar:
+                    tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                    ahora_ba = datetime.now(tz_ba).strftime("%d/%m/%Y %H:%M")
+
+                    st.session_state.carrito.append({
+                        "ID_Interno": str(uuid.uuid4())[:8],
+                        "Fecha": ahora_ba, 
+                        "Email": st.session_state.datos_usuario.get('Email'),
+                        "Nombre": st.session_state.datos_usuario.get('Nombre'),
+                        "Apellido": st.session_state.datos_usuario.get('Apellido'),
+                        "DNI": str(dni_actual),
+                        "Codigo": str(cod_e),
+                        "Articulo": articulo_limpio, 
+                        "Cantidad": int(cant), 
+                        "Motivo": motivo
+                    })
+                    st.rerun()
 
 with tab2:
     if not st.session_state.carrito:
