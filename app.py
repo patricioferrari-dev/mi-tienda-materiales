@@ -315,6 +315,13 @@ def leer_stock():
 def leer_pedidos():
     # Cambiá "Respuestas de formulario 1" por el nombre exacto de tu pestaña en Google Sheets si es distinto
     return conn.read(worksheet="Respuestas de formulario 1", ttl=0).dropna(how='all')
+    
+@st.cache_data(ttl=300, show_spinner=False)
+def leer_topes():
+    try:
+        return conn.read(worksheet="Topes", ttl=0).dropna(how='all')
+    except Exception:
+        return pd.DataFrame(columns=["Codigo", "Tope"])    
 
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
@@ -782,12 +789,17 @@ if st.session_state.seccion == "Admin":
         <div class="app-header" style="padding: 14px 18px; margin-bottom: 14px;">
             <div>
                 <h2 style="font-size: 19px;">⚙️ Panel de Administración</h2>
-                <p>Control de autorizaciones y contraseñas</p>
+                <p>Control de autorizaciones, claves, avisos y topes</p>
             </div>
         </div>
     """, unsafe_allow_html=True)
 
-    tab_a1, tab_a2 = st.tabs(["🔓 AUTORIZACIONES", "🔑 RESETEAR CLAVE"])
+    tab_a1, tab_a2, tab_a3, tab_a4 = st.tabs([
+        "🔓 AUTORIZACIONES",
+        "🔑 RESETEAR CLAVE",
+        "📢 AVISOS",
+        "📏 TOPES"
+    ])
 
     with tab_a1:
         try:
@@ -841,6 +853,116 @@ if st.session_state.seccion == "Admin":
                 st.success(f"✅ Contraseña blanqueada para DNI {dni_reset}.")
         except Exception as e:
             st.error(f"Error al leer DB_Tecnicos: {e}")
+
+    with tab_a3:
+        st.markdown('<div class="section-label">Enviar nuevo aviso</div>', unsafe_allow_html=True)
+        with st.form("form_nuevo_aviso", clear_on_submit=True):
+            tipo_aviso = st.radio(
+                "Destinatarios:",
+                ["TODOS (Aviso general rojo)", "Personal por DNI (Mensaje azul)"],
+                horizontal=True
+            )
+            dni_dest = st.text_input(
+                "DNI destino (si es personal; si son varios, separalos con coma):",
+                placeholder="Ej: 38554268"
+            ).strip()
+            msg_aviso = st.text_area("Mensaje:", placeholder="Escribí el aviso que querés mostrar...")
+            veces_aviso = st.number_input("¿Cuántas veces debe aparecerle al usuario?", min_value=1, max_value=10, value=1, step=1)
+
+            if st.form_submit_button("📤 PUBLICAR AVISO", type="primary", use_container_width=True):
+                if not msg_aviso.strip():
+                    st.error("⚠️ El mensaje no puede estar vacío.")
+                else:
+                    try:
+                        df_av = conn.read(worksheet="Avisos", ttl=0).dropna(how='all')
+                        tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                        nuevo_id = f"AV_{datetime.now(tz_ba).strftime('%Y%m%d_%H%M%S')}"
+                        destino_final = "TODOS" if tipo_aviso.startswith("TODOS") else dni_dest
+
+                        if not tipo_aviso.startswith("TODOS") and not destino_final:
+                            st.error("⚠️ Indicá al menos un DNI destino para el mensaje personal.")
+                        else:
+                            nueva_fila = pd.DataFrame([{
+                                "ID_Aviso": nuevo_id,
+                                "Activo": "SI",
+                                "Mensaje": msg_aviso.strip(),
+                                "DNI_Destino": destino_final,
+                                "Cada_N_Inicios": int(veces_aviso)
+                            }])
+                            df_av_upd = pd.concat([df_av, nueva_fila], ignore_index=True)
+                            conn.update(worksheet="Avisos", data=df_av_upd)
+                            leer_avisos.clear()
+                            st.success(f"✅ Aviso publicado (ID: {nuevo_id}).")
+                            time.sleep(1)
+                            st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al publicar aviso: {e}")
+
+        st.divider()
+        st.markdown('<div class="section-label">Gestionar avisos existentes</div>', unsafe_allow_html=True)
+        try:
+            df_av_list = conn.read(worksheet="Avisos", ttl=0).dropna(how='all')
+            if df_av_list.empty:
+                st.info("No hay avisos cargados.")
+            else:
+                df_av_list['ID_Aviso'] = df_av_list['ID_Aviso'].astype(str).str.strip()
+                opciones_av = [
+                    f"{row['ID_Aviso']} | [{row.get('Activo', 'NO')}] | {str(row.get('Mensaje', ''))[:45]}"
+                    for _, row in df_av_list.iterrows()
+                ]
+                av_sel = st.selectbox("Seleccioná un aviso:", opciones_av, key="adm_av_sel")
+                id_sel = av_sel.split(" | ")[0].strip()
+
+                c_on, c_off = st.columns(2)
+                if c_on.button("✅ Activar", use_container_width=True):
+                    df_av_list.loc[df_av_list['ID_Aviso'] == id_sel, 'Activo'] = "SI"
+                    conn.update(worksheet="Avisos", data=df_av_list)
+                    leer_avisos.clear()
+                    st.success(f"Aviso {id_sel} activado.")
+                    time.sleep(1)
+                    st.rerun()
+                if c_off.button("🚫 Desactivar", use_container_width=True):
+                    df_av_list.loc[df_av_list['ID_Aviso'] == id_sel, 'Activo'] = "NO"
+                    conn.update(worksheet="Avisos", data=df_av_list)
+                    leer_avisos.clear()
+                    st.warning(f"Aviso {id_sel} desactivado.")
+                    time.sleep(1)
+                    st.rerun()
+        except Exception as e:
+            st.error(f"Error al leer Avisos: {e}")
+
+    with tab_a4:
+        st.markdown('<div class="section-label">Modificar tope máximo de Materiales</div>', unsafe_allow_html=True)
+        topes_actuales = obtener_topes_activos()
+
+        mat_sel = st.selectbox("Elegí el material:", listas["Materiales"], key="adm_mat_tope")
+        cod_sel = mat_sel.split(" | ")[0].strip()
+        tope_hoy = topes_actuales.get(cod_sel, 0)
+
+        st.info(f"Código **{cod_sel}** — Tope actual: **{tope_hoy}**")
+        nuevo_tope = st.number_input("Nuevo tope máximo:", min_value=0, step=1, value=int(tope_hoy), key="adm_nuevo_tope")
+
+        if st.button("💾 GUARDAR NUEVO TOPE", type="primary", use_container_width=True):
+            try:
+                df_t = leer_topes().copy()
+                if df_t.empty:
+                    df_t = pd.DataFrame(columns=["Codigo", "Tope"])
+                df_t["Codigo"] = df_t["Codigo"].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+
+                if cod_sel in df_t["Codigo"].values:
+                    df_t.loc[df_t["Codigo"] == cod_sel, "Tope"] = int(nuevo_tope)
+                else:
+                    nueva_t = pd.DataFrame([{"Codigo": str(cod_sel), "Tope": int(nuevo_tope)}])
+                    df_t = pd.concat([df_t, nueva_t], ignore_index=True)
+
+                conn.update(worksheet="Topes", data=df_t)
+                leer_topes.clear()
+                registrar_log(nombre_completo, dni_actual, "ADMIN_CAMBIO_TOPE", "Admin", f"{cod_sel}: {tope_hoy} -> {int(nuevo_tope)}")
+                st.success(f"✅ Tope de **{cod_sel}** actualizado a **{int(nuevo_tope)}**.")
+                time.sleep(1)
+                st.rerun()
+            except Exception as e:
+                st.error(f"Error al guardar en la hoja Topes: {e}")
 
     st.stop()
     
@@ -924,6 +1046,20 @@ TOPES_MATERIALES = {
     "90090": 32,   # DIVISOR DE 2 BOCAS - SPLITTER X2
     "90106": 25,   # FILTRO 102HR
 }
+def obtener_topes_activos():
+    """Combina los topes base del código con los que se modifiquen desde el Panel Admin."""
+    topes = TOPES_MATERIALES.copy()
+    try:
+        df_t = leer_topes().copy()
+        if not df_t.empty and "Codigo" in df_t.columns and "Tope" in df_t.columns:
+            for _, row in df_t.iterrows():
+                cod = str(row["Codigo"]).replace(".0", "").strip()
+                val = pd.to_numeric(row["Tope"], errors="coerce")
+                if cod and pd.notna(val):
+                    topes[cod] = int(val)
+    except Exception:
+        pass
+    return topes
 
 def obtener_stock_tecnico_dict(datos_usuario):
     """Devuelve un diccionario {codigo: cantidad_actual} para el técnico logueado."""
@@ -1041,10 +1177,12 @@ if st.session_state.seccion == "MiStock":
 tab1, tab2 = st.tabs(["📝 REGISTRAR", "📋 RESUMEN"])
 
 with tab1:
-    # Cargamos el stock actual del técnico una sola vez (desde caché, 0 llamadas extra)
+    # Cargamos el stock actual del técnico y los topes activos (desde caché, 0 llamadas extra)
     stock_actual_tec = {}
+    topes_activos = {}
     if st.session_state.seccion == "Materiales":
         stock_actual_tec = obtener_stock_tecnico_dict(st.session_state.datos_usuario)
+        topes_activos = obtener_topes_activos()
 
     with st.form("f_registro", clear_on_submit=True):
         sel = st.selectbox("Elegir Artículo:", items)
@@ -1062,9 +1200,9 @@ with tab1:
             else:
                 # --- VALIDACIÓN DE SOBRE-STOCK (SOLO PARA MATERIALES) ---
                 puede_agregar = True
-                if st.session_state.seccion == "Materiales" and cod_e in TOPES_MATERIALES:
+                if st.session_state.seccion == "Materiales" and cod_e in topes_activos:
                     stock_hoy = stock_actual_tec.get(cod_e, 0)
-                    tope_max = TOPES_MATERIALES[cod_e]
+                    tope_max = topes_activos[cod_e]
                     disponible = max(0, tope_max - stock_hoy)
 
                     if stock_hoy + int(cant) > tope_max:
