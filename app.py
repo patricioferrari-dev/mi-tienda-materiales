@@ -923,6 +923,7 @@ if st.session_state.seccion == "Admin":
                 st.rerun()
         except Exception as e:
             st.error(f"Error al leer Autorizaciones: {e}")
+
     with tab_a2:
         try:
             df_db = leer_tecnicos().copy()
@@ -1242,7 +1243,7 @@ def obtener_stock_tecnico_dict(datos_usuario):
     except Exception:
         pass
     return stock_dict
-    
+
 # --- PANTALLA: SOLO LECTURA DEL STOCK ACTUAL DEL TÉCNICO ---
 if st.session_state.seccion == "MiStock":
     try:
@@ -1440,7 +1441,7 @@ with tab2:
                     try:
                         URL_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSeNGtbC5IpMWrarbt_1GQS82aOZ4V3henxp5_NRP4vOwrss4g/formResponse"
                         headers = {"Content-Type": "application/x-www-form-urlencoded"}
-                        
+
                         exito_envio = True
                         for item in st.session_state.carrito:
                             payload = {
