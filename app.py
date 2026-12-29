@@ -1179,12 +1179,10 @@ if st.session_state.seccion == "Admin":
                     if col_sec:
                         df_mes_mat = df_mes[df_mes[col_sec].astype(str).str.strip().str.lower() == "materiales"].copy()
                     else:
-                        # Respaldo si la hoja no tiene columna de sección: solo códigos de Materiales
                         cods_mat = set(TOPES_MATERIALES.keys())
                         df_mes_mat = df_mes[df_mes['_fecha_str'].notna()].copy()
-                        if col_art:
-                            cod_fila = df_mes_mat[col_art].astype(str).str.split(" | ").str[0].str.strip()
-                            df_mes_mat = df_mes_mat[cod_fila.isin(cods_mat)]
+                        cod_fila = df_mes_mat[col_art].astype(str).str.split(" | ").str[0].str.strip()
+                        df_mes_mat = df_mes_mat[cod_fila.isin(cods_mat)]
 
                     if df_mes_mat.empty:
                         st.info("No hay pedidos de Materiales en los últimos 30 días.")
@@ -1208,6 +1206,8 @@ if st.session_state.seccion == "Admin":
 
         except Exception as e:
             st.error(f"Error al generar métricas: {e}")
+
+    st.stop()
 
 items = listas.get(st.session_state.seccion, [])
 
