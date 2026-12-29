@@ -1074,45 +1074,16 @@ if st.session_state.seccion == "Admin":
                 col_ape = next((c for c, u in cols_u.items() if "APE" in u), None)
 
                 tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
-                hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
+                ahora_ba = datetime.now(tz_ba)
+                hoy_str = ahora_ba.strftime("%d/%m/%Y")
+                hace_30_dias = (ahora_ba - pd.Timedelta(days=30)).replace(tzinfo=None)
 
+                # Normalización en memoria (1 sola pasada)
                 df_ped['_fecha_str'] = df_ped[col_fecha].astype(str).str.strip()
+                df_ped['_dt'] = pd.to_datetime(df_ped['_fecha_str'], dayfirst=True, errors='coerce')
                 df_ped['_dni_limpio'] = df_ped[col_dni].apply(limpiar_dni) if col_dni else ""
                 df_ped['_cant_num'] = pd.to_numeric(df_ped[col_cant], errors="coerce").fillna(1) if col_cant else 1
 
-                df_hoy = df_ped[df_ped['_fecha_str'].str.startswith(hoy_str)]
-
-                dnis_pidieron_hoy = set(df_hoy['_dni_limpio'].unique()) - {""}
-                df_tec['_dni_limpio'] = df_tec['DNI'].apply(limpiar_dni) if 'DNI' in df_tec.columns else ""
-                todos_dnis = set(df_tec['_dni_limpio'].unique()) - {""}
-                dnis_faltan = todos_dnis - dnis_pidieron_hoy
-
-                m1, m2, m3 = st.columns(3)
-                m1.metric("Pidieron hoy", len(dnis_pidieron_hoy))
-                m2.metric("Faltan pedir hoy", len(dnis_faltan))
-                m3.metric("Unidades pedidas (total)", int(df_ped['_cant_num'].sum()))
-
-                st.divider()
-
-                st.markdown('<div class="section-label">⏳ Técnicos que todavía no pidieron hoy</div>', unsafe_allow_html=True)
-                if not dnis_faltan:
-                    st.success("🎉 ¡Todos los técnicos ya realizaron su pedido hoy!")
-                else:
-                    df_faltan = df_tec[df_tec['_dni_limpio'].isin(dnis_faltan)].copy()
-                    df_faltan['Técnico'] = (
-                        df_faltan.get('Nombre', '').astype(str).str.strip() + " " +
-                        df_faltan.get('Apellido', '').astype(str).str.strip()
-                    ).str.strip()
-                    with st.expander(f"Ver listado ({len(df_faltan)} técnicos)", expanded=False):
-                        st.dataframe(
-                            df_faltan[['_dni_limpio', 'Técnico']].rename(columns={'_dni_limpio': 'DNI'}),
-                            use_container_width=True,
-                            hide_index=True
-                        )
-
-                st.divider()
-
-                st.markdown('<div class="section-label">👷 Top 10 técnicos que más piden (unidades)</div>', unsafe_allow_html=True)
                 if col_nom and col_ape:
                     df_ped['_tecnico'] = (
                         df_ped[col_ape].astype(str).str.strip() + " " +
@@ -1121,32 +1092,103 @@ if st.session_state.seccion == "Admin":
                 else:
                     df_ped['_tecnico'] = df_ped['_dni_limpio']
 
-                top_tec = (
-                    df_ped.groupby('_tecnico')['_cant_num']
-                    .sum()
-                    .sort_values(ascending=False)
-                    .head(10)
-                )
-                st.bar_chart(top_tec, use_container_width=True)
+                # Filtros en memoria (sin lecturas extra a Google Sheets)
+                df_hoy = df_ped[df_ped['_fecha_str'].str.startswith(hoy_str)]
+                df_mes = df_ped[df_ped['_dt'] >= hace_30_dias]
+
+                dnis_pidieron_hoy = set(df_hoy['_dni_limpio'].unique()) - {""}
+                df_tec['_dni_limpio'] = df_tec['DNI'].apply(limpiar_dni) if 'DNI' in df_tec.columns else ""
+                todos_dnis = set(df_tec['_dni_limpio'].unique()) - {""}
+                dnis_faltan = todos_dnis - dnis_pidieron_hoy
+
+                # 1. Tarjetas rápidas
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Pidieron hoy", len(dnis_pidieron_hoy))
+                m2.metric("Faltan pedir hoy", len(dnis_faltan))
+                m3.metric("Unidades (últimos 30 días)", int(df_mes['_cant_num'].sum()))
+
+                # 2. Quiénes todavía NO pidieron hoy
+                if not dnis_faltan:
+                    st.success("🎉 ¡Todos los técnicos ya realizaron su pedido hoy!")
+                else:
+                    df_faltan = df_tec[df_tec['_dni_limpio'].isin(dnis_faltan)].copy()
+                    df_faltan['Técnico'] = (
+                        df_faltan.get('Nombre', '').astype(str).str.strip() + " " +
+                        df_faltan.get('Apellido', '').astype(str).str.strip()
+                    ).str.strip()
+                    with st.expander(f"⏳ Ver quiénes faltan pedir hoy ({len(df_faltan)} técnicos)", expanded=False):
+                        st.dataframe(
+                            df_faltan[['_dni_limpio', 'Técnico']].rename(columns={'_dni_limpio': 'DNI'}),
+                            use_container_width=True,
+                            hide_index=True
+                        )
 
                 st.divider()
 
-                st.markdown('<div class="section-label">📦 Top 10 materiales más pedidos (unidades)</div>', unsafe_allow_html=True)
-                if col_art:
-                    top_mat = (
-                        df_ped.groupby(col_art)['_cant_num']
+                # 3. Dos gráficos lado a lado: Histórico vs Últimos 30 días
+                col_g1, col_g2 = st.columns(2)
+
+                with col_g1:
+                    st.markdown('<div class="section-label">📦 Top 10 materiales (Histórico)</div>', unsafe_allow_html=True)
+                    if col_art:
+                        top_mat_hist = (
+                            df_ped.groupby(col_art)['_cant_num']
+                            .sum()
+                            .sort_values(ascending=False)
+                            .head(10)
+                        )
+                        st.bar_chart(top_mat_hist, use_container_width=True)
+                    else:
+                        st.info("No se encontró columna de Artículo.")
+
+                with col_g2:
+                    st.markdown('<div class="section-label">📅 Top 10 materiales (Últimos 30 días)</div>', unsafe_allow_html=True)
+                    if col_art and not df_mes.empty:
+                        top_mat_mes = (
+                            df_mes.groupby(col_art)['_cant_num']
+                            .sum()
+                            .sort_values(ascending=False)
+                            .head(10)
+                        )
+                        st.bar_chart(top_mat_mes, use_container_width=True)
+                    else:
+                        st.info("Sin pedidos en los últimos 30 días.")
+
+                st.divider()
+
+                # 4. Top 10 técnicos que más piden (Últimos 30 días)
+                st.markdown('<div class="section-label">👷 Top 10 técnicos que más piden (Últimos 30 días)</div>', unsafe_allow_html=True)
+                if not df_mes.empty:
+                    top_tec_mes = (
+                        df_mes.groupby('_tecnico')['_cant_num']
                         .sum()
                         .sort_values(ascending=False)
                         .head(10)
                     )
-                    st.bar_chart(top_mat, use_container_width=True)
+                    st.bar_chart(top_tec_mes, use_container_width=True)
                 else:
-                    st.info("No se encontró la columna de Artículo para graficar materiales.")
+                    st.info("Sin datos de técnicos en los últimos 30 días.")
+
+                st.divider()
+
+                # 5. Desglose: ¿Quién pidió un material puntual en los últimos 30 días?
+                st.markdown('<div class="section-label">🔍 Ver quién pidió cada material (Últimos 30 días)</div>', unsafe_allow_html=True)
+                if col_art and not df_mes.empty:
+                    mats_mes = sorted(df_mes[col_art].dropna().astype(str).unique().tolist())
+                    mat_consulta = st.selectbox("Elegí un material para ver el detalle:", mats_mes, key="adm_mat_detalle")
+
+                    df_detalle = (
+                        df_mes[df_mes[col_art].astype(str) == mat_consulta]
+                        .groupby('_tecnico')['_cant_num']
+                        .sum()
+                        .sort_values(ascending=False)
+                        .reset_index()
+                    )
+                    df_detalle.columns = ["Técnico", "Unidades pedidas"]
+                    st.dataframe(df_detalle, use_container_width=True, hide_index=True)
 
         except Exception as e:
             st.error(f"Error al generar métricas: {e}")
-
-    st.stop()
 
 items = listas.get(st.session_state.seccion, [])
 
