@@ -880,16 +880,17 @@ if st.session_state.seccion == "Admin":
         <div class="app-header" style="padding: 14px 18px; margin-bottom: 14px;">
             <div>
                 <h2 style="font-size: 19px;">⚙️ Panel de Administración</h2>
-                <p>Control de autorizaciones, claves, avisos y topes</p>
+                <p>Control de autorizaciones, claves, avisos, topes y métricas</p>
             </div>
         </div>
     """, unsafe_allow_html=True)
 
-    tab_a1, tab_a2, tab_a3, tab_a4 = st.tabs([
+    tab_a1, tab_a2, tab_a3, tab_a4, tab_a5 = st.tabs([
         "🔓 AUTORIZACIONES",
         "🔑 RESETEAR CLAVE",
         "📢 AVISOS",
-        "📏 TOPES"
+        "📏 TOPES",
+        "📊 MÉTRICAS"
     ])
 
     with tab_a1:
@@ -1054,6 +1055,96 @@ if st.session_state.seccion == "Admin":
                 st.rerun()
             except Exception as e:
                 st.error(f"Error al guardar en la hoja Topes: {e}")
+
+    with tab_a5:
+        st.markdown('<div class="section-label">Resumen en tiempo real</div>', unsafe_allow_html=True)
+        try:
+            df_ped = leer_pedidos().copy()
+            df_tec = leer_tecnicos().copy()
+
+            if df_ped.empty:
+                st.info("Todavía no hay pedidos registrados para generar métricas.")
+            else:
+                cols_u = {c: str(c).strip().upper() for c in df_ped.columns}
+                col_dni = next((c for c, u in cols_u.items() if "DNI" in u), None)
+                col_fecha = next((c for c, u in cols_u.items() if "FECHA" in u or "MARCA" in u), df_ped.columns[0])
+                col_art = next((c for c, u in cols_u.items() if "ART" in u or "DESC" in u), None)
+                col_cant = next((c for c, u in cols_u.items() if "CANT" in u), None)
+                col_nom = next((c for c, u in cols_u.items() if "NOM" in u), None)
+                col_ape = next((c for c, u in cols_u.items() if "APE" in u), None)
+
+                tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+                hoy_str = datetime.now(tz_ba).strftime("%d/%m/%Y")
+
+                df_ped['_fecha_str'] = df_ped[col_fecha].astype(str).str.strip()
+                df_ped['_dni_limpio'] = df_ped[col_dni].apply(limpiar_dni) if col_dni else ""
+                df_ped['_cant_num'] = pd.to_numeric(df_ped[col_cant], errors="coerce").fillna(1) if col_cant else 1
+
+                df_hoy = df_ped[df_ped['_fecha_str'].str.startswith(hoy_str)]
+
+                dnis_pidieron_hoy = set(df_hoy['_dni_limpio'].unique()) - {""}
+                df_tec['_dni_limpio'] = df_tec['DNI'].apply(limpiar_dni) if 'DNI' in df_tec.columns else ""
+                todos_dnis = set(df_tec['_dni_limpio'].unique()) - {""}
+                dnis_faltan = todos_dnis - dnis_pidieron_hoy
+
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Pidieron hoy", len(dnis_pidieron_hoy))
+                m2.metric("Faltan pedir hoy", len(dnis_faltan))
+                m3.metric("Unidades pedidas (total)", int(df_ped['_cant_num'].sum()))
+
+                st.divider()
+
+                st.markdown('<div class="section-label">⏳ Técnicos que todavía no pidieron hoy</div>', unsafe_allow_html=True)
+                if not dnis_faltan:
+                    st.success("🎉 ¡Todos los técnicos ya realizaron su pedido hoy!")
+                else:
+                    df_faltan = df_tec[df_tec['_dni_limpio'].isin(dnis_faltan)].copy()
+                    df_faltan['Técnico'] = (
+                        df_faltan.get('Nombre', '').astype(str).str.strip() + " " +
+                        df_faltan.get('Apellido', '').astype(str).str.strip()
+                    ).str.strip()
+                    with st.expander(f"Ver listado ({len(df_faltan)} técnicos)", expanded=False):
+                        st.dataframe(
+                            df_faltan[['_dni_limpio', 'Técnico']].rename(columns={'_dni_limpio': 'DNI'}),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+                st.divider()
+
+                st.markdown('<div class="section-label">👷 Top 10 técnicos que más piden (unidades)</div>', unsafe_allow_html=True)
+                if col_nom and col_ape:
+                    df_ped['_tecnico'] = (
+                        df_ped[col_ape].astype(str).str.strip() + " " +
+                        df_ped[col_nom].astype(str).str.strip()
+                    ).str.strip()
+                else:
+                    df_ped['_tecnico'] = df_ped['_dni_limpio']
+
+                top_tec = (
+                    df_ped.groupby('_tecnico')['_cant_num']
+                    .sum()
+                    .sort_values(ascending=False)
+                    .head(10)
+                )
+                st.bar_chart(top_tec, use_container_width=True)
+
+                st.divider()
+
+                st.markdown('<div class="section-label">📦 Top 10 materiales más pedidos (unidades)</div>', unsafe_allow_html=True)
+                if col_art:
+                    top_mat = (
+                        df_ped.groupby(col_art)['_cant_num']
+                        .sum()
+                        .sort_values(ascending=False)
+                        .head(10)
+                    )
+                    st.bar_chart(top_mat, use_container_width=True)
+                else:
+                    st.info("No se encontró la columna de Artículo para graficar materiales.")
+
+        except Exception as e:
+            st.error(f"Error al generar métricas: {e}")
 
     st.stop()
 
