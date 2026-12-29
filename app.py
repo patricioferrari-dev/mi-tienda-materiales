@@ -723,7 +723,7 @@ if not st.session_state.autenticado:
             st.rerun()
     st.stop()
     
-# --- 4.5. AVISOS PERSONALES (POST-LOGIN, POR DNI) ---
+# --- 4.5. AVISOS PERSONALES (POST-LOGIN, CON CADA_N_INICIOS) ---
 try:
     df_aviso = leer_avisos().copy()
     if not df_aviso.empty:
@@ -762,7 +762,7 @@ try:
             raw_destino = fila_aviso.get('DNI_Destino', '')
             es_personal = not (pd.isna(raw_destino) or str(raw_destino).strip().upper() in ["", "TODOS"])
             if not es_personal:
-                continue  # Los generales ya se mostraron en 3.5 antes del login
+                continue
 
             dnis_destino = [limpiar_dni(d) for d in str(raw_destino).split(',') if d.strip()]
             if dni_log not in dnis_destino:
