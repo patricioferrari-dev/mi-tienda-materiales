@@ -897,7 +897,7 @@ if st.session_state.seccion == "Admin":
         try:
             df_auth = leer_autorizaciones().copy()
             df_auth['DNI'] = df_auth['DNI'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-            
+
             lista_dnis = df_auth['DNI'].tolist()
             dni_sel = st.selectbox("Seleccioná el DNI del técnico:", lista_dnis, key="adm_dni_auth")
             estado_actual = df_auth.loc[df_auth['DNI'] == dni_sel, 'Estado'].values[0]
@@ -1332,16 +1332,36 @@ with tab1:
         stock_actual_tec = obtener_stock_tecnico_dict(st.session_state.datos_usuario)
         topes_activos = obtener_topes_activos()
 
+    CANTIDAD_FIJA_POR_CODIGO = {"30032": 305}
+
+    sel_preview = st.selectbox("Elegir Artículo:", items, key="sel_art_preview")
+    cod_preview = sel_preview.split(" | ")[0].strip() if " | " in sel_preview else ""
+    es_fijo = (st.session_state.seccion == "Materiales") and (cod_preview in CANTIDAD_FIJA_POR_CODIGO)
+    cant_fija = CANTIDAD_FIJA_POR_CODIGO.get(cod_preview, 1)
+
+    if es_fijo:
+        st.info(f"🔒 El código **{cod_preview}** tiene cantidad obligatoria de **{cant_fija}** unidades.")
+
     with st.form("f_registro", clear_on_submit=True):
-        sel = st.selectbox("Elegir Artículo:", items)
-        cant = st.number_input("Cantidad:", min_value=1, step=1, value=1)
+        st.caption(f"Artículo seleccionado: **{sel_preview}**")
+        cant = st.number_input(
+            "Cantidad:",
+            min_value=cant_fija if es_fijo else 1,
+            max_value=cant_fija if es_fijo else None,
+            step=1,
+            value=cant_fija if es_fijo else 1,
+            disabled=es_fijo,
+        )
         motivo = ""
         if st.session_state.seccion in ["Herramientas", "Indumentaria"]:
             motivo = st.selectbox("Motivo:", ["Desgaste", "Perdido", "Nunca entregado"])
-            
+
         if st.form_submit_button("AGREGAR AL RESUMEN", use_container_width=True):
+            sel = sel_preview
             articulo_limpio = sel.split(" | ")[-1] if " | " in sel else sel
             cod_e = sel.split(" | ")[0].strip() if " | " in sel else ""
+
+            cant_final = CANTIDAD_FIJA_POR_CODIGO.get(cod_e, int(cant)) if st.session_state.seccion == "Materiales" else int(cant)
 
             if any(i['Articulo'] == articulo_limpio for i in st.session_state.carrito):
                 st.warning("El artículo ya está en el resumen.")
@@ -1352,7 +1372,7 @@ with tab1:
                     tope_max = topes_activos[cod_e]
                     disponible = max(0, tope_max - stock_hoy)
 
-                    if stock_hoy + int(cant) > tope_max:
+                    if stock_hoy + cant_final > tope_max:
                         puede_agregar = False
                         if disponible == 0:
                             st.error(
@@ -1372,15 +1392,15 @@ with tab1:
 
                     st.session_state.carrito.append({
                         "ID_Interno": str(uuid.uuid4())[:8],
-                        "Fecha": ahora_ba, 
+                        "Fecha": ahora_ba,
                         "Email": st.session_state.datos_usuario.get('Email'),
                         "Nombre": st.session_state.datos_usuario.get('Nombre'),
                         "Apellido": st.session_state.datos_usuario.get('Apellido'),
                         "DNI": str(dni_actual),
                         "Codigo": str(cod_e),
-                        "Articulo": articulo_limpio, 
-                        "Cantidad": int(cant), 
-                        "Motivo": motivo
+                        "Articulo": articulo_limpio,
+                        "Cantidad": int(cant_final),
+                        "Motivo": motivo,
                     })
                     st.rerun()
 
