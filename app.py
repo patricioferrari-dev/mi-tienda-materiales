@@ -722,6 +722,85 @@ if not st.session_state.autenticado:
             st.session_state.ver_medidores = True
             st.rerun()
     st.stop()
+    
+# --- 4.5. AVISOS PERSONALES (POST-LOGIN, POR DNI) ---
+try:
+    df_aviso = leer_avisos().copy()
+    if not df_aviso.empty:
+        if 'avisos_leidos' not in st.session_state:
+            st.session_state.avisos_leidos = set()
+
+        dni_log = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
+        email_log = str(st.session_state.datos_usuario.get('Email', '')).strip().lower()
+        nom_log = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
+
+        if 'conteo_avisos_user' not in st.session_state:
+            st.session_state.conteo_avisos_user = {}
+            try:
+                df_logs = conn.read(worksheet="Logs", ttl=0).dropna(how='all')
+                id_raw = df_logs['DNI'].astype(str).str.strip().str.lower()
+                id_dni = df_logs['DNI'].apply(limpiar_dni)
+                es_usuario = (id_dni == dni_log) | (id_raw == email_log) if email_log else (id_dni == dni_log)
+                es_aviso = df_logs['Evento'].astype(str).str.strip().str.upper() == 'AVISO_LEIDO'
+                df_user_avisos = df_logs[es_usuario & es_aviso]
+
+                for _, fila_a in df_aviso.iterrows():
+                    id_a = str(fila_a.get('ID_Aviso', '')).strip()
+                    if id_a:
+                        veces = df_user_avisos['Detalle'].astype(str).str.contains(
+                            f"ID: {id_a}", na=False, regex=False
+                        ).sum()
+                        st.session_state.conteo_avisos_user[id_a] = int(veces)
+            except Exception:
+                pass
+
+        for _, fila_aviso in df_aviso.iterrows():
+            activo = str(fila_aviso.get('Activo', '')).strip().upper()
+            id_aviso = str(fila_aviso.get('ID_Aviso', '')).strip()
+            texto_aviso = str(fila_aviso.get('Mensaje', '')).strip()
+
+            raw_destino = fila_aviso.get('DNI_Destino', '')
+            es_personal = not (pd.isna(raw_destino) or str(raw_destino).strip().upper() in ["", "TODOS"])
+            if not es_personal:
+                continue  # Los generales ya se mostraron en 3.5 antes del login
+
+            dnis_destino = [limpiar_dni(d) for d in str(raw_destino).split(',') if d.strip()]
+            if dni_log not in dnis_destino:
+                continue
+
+            raw_limite = fila_aviso.get('Cada_N_Inicios', 1)
+            try:
+                limite_veces = int(float(raw_limite)) if pd.notna(raw_limite) and str(raw_limite).strip() != "" else 1
+            except Exception:
+                limite_veces = 1
+
+            veces_leido = st.session_state.conteo_avisos_user.get(id_aviso, 0)
+
+            if (
+                activo == "SI"
+                and texto_aviso
+                and veces_leido < limite_veces
+                and id_aviso not in st.session_state.avisos_leidos
+            ):
+                badge_sub = f'<div style="display:inline-block; background:#dbeafe; color:#1e40af; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; margin-bottom:10px;">Solo para DNI {dni_log}</div>'
+                html_aviso = (
+                    f'<div style="background-color: #eff6ff; border: 2px solid #3b82f6; border-radius: 14px; padding: 22px 18px; margin-top: 20px; text-align: center; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);">'
+                    f'{badge_sub}'
+                    f'<h3 style="color: #1d4ed8; margin: 0 0 14px 0; font-size: 19px; font-weight: 700;">📩 MENSAJE PERSONAL</h3>'
+                    f'<div style="background-color: #ffffff; border: 1px solid #3b82f6; border-radius: 10px; padding: 18px 16px;">'
+                    f'<p style="font-size: 22px; color: #0f172a; font-weight: 700; margin: 0; line-height: 1.4;">{texto_aviso}</p>'
+                    f'</div></div>'
+                )
+                st.markdown(html_aviso, unsafe_allow_html=True)
+                st.write("")
+                if st.button("✅ HE LEÍDO Y ENTENDIDO", key=f"btn_aviso_{id_aviso}", use_container_width=True, type="primary"):
+                    st.session_state.avisos_leidos.add(id_aviso)
+                    st.session_state.conteo_avisos_user[id_aviso] = veces_leido + 1
+                    registrar_log(nom_log, dni_log, "AVISO_LEIDO", "Avisos", f"ID: {id_aviso} ({veces_leido + 1}/{limite_veces})")
+                    st.rerun()
+                st.stop()
+except Exception:
+    pass
 
 # 5. MENÚ PRINCIPAL
 def cambiar_seccion(nueva):
