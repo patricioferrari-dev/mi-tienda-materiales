@@ -1205,12 +1205,12 @@ with tab1:
                         puede_agregar = False
                         if disponible == 0:
                             st.error(
-                                f"🚫 **No podés pedir por sobre-stock.** "
+                                f"🚫 **[{cod_e}] {articulo_limpio}** — No podés pedir por sobre-stock. "
                                 f"Actualmente tenés **{stock_hoy}** y el tope máximo es **{tope_max}**."
                             )
                         else:
                             st.error(
-                                f"🚫 **No podés pedir por sobre-stock.** "
+                                f"🚫 **[{cod_e}] {articulo_limpio}** — No podés pedir por sobre-stock. "
                                 f"Tenés **{stock_hoy}**, el tope es **{tope_max}**. "
                                 f"Como máximo podés pedir **{disponible}**."
                             )
