@@ -564,6 +564,7 @@ PERMISOS = {
     "Limpieza": ["3333333", "1111111"]
 }
 
+ADMINS = ["3333333"]  # Agregá acá otros DNIs si necesitás más admins
 dni_actual = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
 nombre_completo = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
@@ -623,6 +624,11 @@ if st.session_state.seccion == "Menu":
                             # Si tiene pase extra hoy, puede entrar hasta las 16:00 hs (hora < 16)
                             horario_efectivo = (ahora_ba.hour < 16) if tiene_extra_hoy else horario_ok
 
+                            # El admin siempre puede entrar a probar
+                            if dni_actual in ADMINS:
+                                autorizado = True
+                                horario_efectivo = True
+
                             if not horario_efectivo:
                                 st.button("🔒\nMAT. (Horario)", disabled=True, use_container_width=True)
                             elif not autorizado:
@@ -651,8 +657,6 @@ if st.session_state.seccion == "Menu":
             cambiar_seccion("MisPedidos")
             st.rerun()
 
-    ADMINS = ["3333333"]  # Agregá acá otros DNIs si necesitás más admins
-
     if dni_actual in ADMINS:
         st.divider()
         st.markdown('<div class="section-label">Administración</div>', unsafe_allow_html=True)
@@ -665,6 +669,7 @@ if st.session_state.seccion == "Menu":
         st.session_state.clear()
         st.rerun()
     st.stop()
+    
 # 6. PANEL DE CARGA (REEMPLAZO COMPLETO)
 # Creamos dos columnas para los botones de navegación y salida
 col_nav, col_exit = st.columns([1, 1])
