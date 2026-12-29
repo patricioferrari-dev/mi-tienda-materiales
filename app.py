@@ -285,6 +285,7 @@ def limpiar_dni(valor):
     return v
 
 # 3. ESTADOS DE SESIÓN
+# 3. ESTADOS DE SESIÓN
 if 'autenticado' not in st.session_state: st.session_state.autenticado = False
 if 'modo_registro' not in st.session_state: st.session_state.modo_registro = False
 if 'reestablecer' not in st.session_state: st.session_state.reestablecer = False
@@ -315,7 +316,7 @@ def leer_stock():
 def leer_pedidos():
     # Cambiá "Respuestas de formulario 1" por el nombre exacto de tu pestaña en Google Sheets si es distinto
     return conn.read(worksheet="Respuestas de formulario 1", ttl=0).dropna(how='all')
-    
+
 @st.cache_data(ttl=300, show_spinner=False)
 def leer_topes():
     try:
@@ -373,7 +374,50 @@ def obtener_topes_activos():
                     topes[cod] = int(val)
     except Exception:
         pass
-    return topes  
+    return topes
+
+# Diccionario de ítems por sector
+listas = {
+    "Materiales": [
+        "13010 | CONTROL REMOTO POR VOZ V1 PARA DECO SAGEMCOM 303 - 362 - 387 - 377",
+        "30032 | CABLE COAXIL RG6 QUADSHIELD NEGRO CON PORTANTE",
+        "30035 | CABLE COAXIL RG11",
+        "30059 | CABLE DROP 1FO 100 M. UN EXTREMO PRECONECTORIZADO SC/APC.",
+        "30073 | CABLE DROP 1FO 300 M. UN EXTREMO PRECONECTORIZADO SC/APC.",
+        "31025 | PRECINTO PLÁSTICO NEGRO (150 X 5.5 MM) , CON PROTECCIÓN U.V.",
+        "31026 | TARUGO DE 8MM",
+        "31027 | PITON CON TOPE PARA TARUGO DE 8MM",
+        "31034 | MORSETO DE 1 BULON",
+        "31154 | ETIQUETA DE IDENTIFICACION PARA DROP FO (KIT DOBLE)",
+        "31178 | ETIQUETA BLANCA FO",
+        "32085 | PASAPARED BLANCO PARA RG6",
+        "32098 | SILOC TRANSPARENTE CARTUCHO DE 300GR",
+        "35042 | PRECINTO S20 AZUL FO 2 VIAS",
+        "45207 | PATCH FO",
+        "51044 | FUENTE P/DECO SAGEMCOM HD",
+        "51051 | FUENTE ALIMENTACION MODEM 12V-3.1",
+        "51075 | FUENTE 377",
+        "51059 | CAJA TERMINAL OPTICA BLANCA DE MONTAJE EN PARED CON 1 ADAPTADOR SC/APC (ROSETA)",
+        "51213 | FUENTE MESH",
+        "70016 | CABLE DE RED UTP PARA PC (PATCHCORD ETHERNET)",
+        "70098 | CABLE HDMI",
+        "70220 | CABLE RCA A PLUG 3,5",
+        "87025 | CONECTOR DE COMPRESIÓN PARA RG6",
+        "87026 | O´RING PARA CONECTORES DE RG 6 (SELLO)",
+        "87031 | SPLITTER DE 3 BOCAS DESBALANCEADO (DOMICILIARIO)",
+        "87099 | (14136787) CONECTOR MECANICO SC/APC PARA CABLE DROP",
+        "87100 | CONECTOR RG11",
+        "90002 | PILA AAA PARA CONTROL REMOTO",
+        "90071 | CINTA AUTOVULCANIZANTE",
+        "90072 | GRAMPA NEGRA CON CLAVO PARA INTERIOR (GRAMPITA)",
+        "90090 | DIVISOR DE 2 BOCAS - SPLITTER X2",
+        "90106 | FILTRO 102HR"
+    ],
+    "Herramientas": ["ALARGUE 10 MTS", "ALICATE 8'' STANLEY", "ANTEOJO DE SEGURIDAD", "BOLSO STANLEY 16' PORTAHERRAMIENTAS", "CADENA PARA ESCALERA", "CANDADO", "CARGADOR DE CELULAR", "CASCO DE SEGURIDAD", "CINTA PASACABLE 15MTS", "CINTURON CON CABO DE VIDA", "CONO", "CRIMPEADORA RG6 RG11 COMPRESION", "CUTTER", "DESTORNILLADOR PHILLIP", "DESTORNILLADOR PLANO 6X100MM", "ESCALERA DIELECTRICA PARA POSTE 14 + 14 PELDAÑOS", "LLAVE COMBINADA DE 7/16", "MARTILLO", "MECHA DE 10MM PASANTE", "MECHA DE VIDIA 8MM", "PELA CABLE COAXIAL", "PINZA UNIVERSAL", "PISTOLA CARTUCHO SILICONA", "SACATRAMPAS", "SIM CORPORATIVA", "TALADRO PERCUTOR BOSCH"],
+    "Indumentaria": ["REMERA S", "REMERA M", "REMERA L", "REMERA XL", "REMERA XXL", "REMERA XXXL", "REMERA XXXXL", "BUZO S", "BUZO M", "BUZO L", "BUZO XL", "BUZO XXL", "BUZO XXXL", "BUZO XXXXL", "PANTALON 38", "PANTALON 40", "PANTALON 42", "PANTALON 44", "PANTALON 46", "PANTALON 48", "PANTALON 50", "PANTALON 52", "PANTALON 54", "PANTALON 56", "PANTALON 58", "PANTALON 60", "PANTALON 62"],
+    "Insumos_Libreria": ["Resma A4", "Lapicera Azul"],
+    "Insumos_Limpieza": ["BOLSON HIGIENICO", "BOLSA RESIDUO 100x110", "DESODORANTE PISOS FLORES DE PRIMAVERA 5L", "JABON LIQUIDO 5L", "LAVANDINA CONCENTRADA 5L", "ESPONJA MORTIMER CUADRICULADA", "DESODORANTE DE AMBIENTE EN AEROSOL", "PASTILLA INODORO", "TOALLA INTERCALADAS 20X24CM MANO", "LUSTRAMUEBLES", "FRANELA", "REJILLA", "GUANTES GRANDES N°10", "BOLSA RESIDUO 50x70", "VALLERINA", "CIF BAÑO POWER CREAM GATILLO", "Limpiador Liquido Desinfectante Lysoform", "Mata Cucarachas", "Trapo de Piso", "Mopa", "Secador de piso + Palo mediano"],
+}  
 
 # 4. SISTEMA DE ACCESO
 if not st.session_state.autenticado:
@@ -729,8 +773,7 @@ if st.session_state.seccion == "Menu":
         st.rerun()
     st.stop()
     
-# 6. PANEL DE CARGA (REEMPLAZO COMPLETO)
-# Creamos dos columnas para los botones de navegación y salida
+# 6. PANEL DE CARGA
 col_nav, col_exit = st.columns([1, 1])
 
 with col_nav:
@@ -762,7 +805,6 @@ if st.session_state.seccion == "MisPedidos":
         if df_ped.empty:
             st.info("Todavía no hay pedidos registrados.")
         else:
-            # Detección flexible de columnas según cómo se llamen en el Form
             cols_upper = {c: str(c).strip().upper() for c in df_ped.columns}
             col_dni = next((c for c, u in cols_upper.items() if "DNI" in u), None)
             col_fecha = next((c for c, u in cols_upper.items() if "FECHA" in u or "MARCA" in u), df_ped.columns[0])
@@ -781,11 +823,9 @@ if st.session_state.seccion == "MisPedidos":
                 if mis_ped.empty:
                     st.info("Todavía no registrás pedidos enviados con tu DNI.")
                 else:
-                    # Creamos una clave de agrupación por fecha y hora (hasta el minuto: DD/MM/YYYY HH:MM)
                     mis_ped['_fecha_str'] = mis_ped[col_fecha].astype(str).str.strip()
                     mis_ped['_grupo'] = mis_ped['_fecha_str'].str.slice(0, 16)
 
-                    # Orden de aparición (de los últimos 3 envíos, del más reciente al más antiguo)
                     grupos_unicos = list(dict.fromkeys(mis_ped['_grupo'].tolist()))
                     ultimos_3_grupos = grupos_unicos[-3:][::-1]
 
@@ -800,7 +840,6 @@ if st.session_state.seccion == "MisPedidos":
                         sec_html = f'<span class="badge-motivo">{sec_txt}</span>' if sec_txt and sec_txt.lower() != "nan" else ""
                         est_html = f'<span style="font-size: 11px; color: #0f766e; font-weight: 600; margin-left: 6px;">· {est_txt}</span>' if est_txt and est_txt.lower() != "nan" else ""
 
-                        # Armamos la lista de ítems de ese envío
                         items_html = ""
                         for _, row in df_grupo.iterrows():
                             art_txt = str(row.get(col_art, "Sin detalle")).strip() if col_art else "Sin detalle"
@@ -1017,101 +1056,8 @@ if st.session_state.seccion == "Admin":
                 st.error(f"Error al guardar en la hoja Topes: {e}")
 
     st.stop()
-    
-# Diccionario de ítems por sector
-listas = {
-    "Materiales": [
-        "13010 | CONTROL REMOTO POR VOZ V1 PARA DECO SAGEMCOM 303 - 362 - 387 - 377",
-        "30032 | CABLE COAXIL RG6 QUADSHIELD NEGRO CON PORTANTE",
-        "30035 | CABLE COAXIL RG11",
-        "30059 | CABLE DROP 1FO 100 M. UN EXTREMO PRECONECTORIZADO SC/APC.",
-        "30073 | CABLE DROP 1FO 300 M. UN EXTREMO PRECONECTORIZADO SC/APC.",
-        "31025 | PRECINTO PLÁSTICO NEGRO (150 X 5.5 MM) , CON PROTECCIÓN U.V.",
-        "31026 | TARUGO DE 8MM",
-        "31027 | PITON CON TOPE PARA TARUGO DE 8MM",
-        "31034 | MORSETO DE 1 BULON",
-        "31154 | ETIQUETA DE IDENTIFICACION PARA DROP FO (KIT DOBLE)",
-        "31178 | ETIQUETA BLANCA FO",
-        "32085 | PASAPARED BLANCO PARA RG6",
-        "32098 | SILOC TRANSPARENTE CARTUCHO DE 300GR",
-        "35042 | PRECINTO S20 AZUL FO 2 VIAS",
-        "45207 | PATCH FO",
-        "51044 | FUENTE P/DECO SAGEMCOM HD",
-        "51051 | FUENTE ALIMENTACION MODEM 12V-3.1",
-        "51075 | FUENTE 377",
-        "51059 | CAJA TERMINAL OPTICA BLANCA DE MONTAJE EN PARED CON 1 ADAPTADOR SC/APC (ROSETA)",
-        "51213 | FUENTE MESH",
-        "70016 | CABLE DE RED UTP PARA PC (PATCHCORD ETHERNET)",
-        "70098 | CABLE HDMI",
-        "70220 | CABLE RCA A PLUG 3,5",
-        "87025 | CONECTOR DE COMPRESIÓN PARA RG6",
-        "87026 | O´RING PARA CONECTORES DE RG 6 (SELLO)",
-        "87031 | SPLITTER DE 3 BOCAS DESBALANCEADO (DOMICILIARIO)",
-        "87099 | (14136787) CONECTOR MECANICO SC/APC PARA CABLE DROP",
-        "87100 | CONECTOR RG11",
-        "90002 | PILA AAA PARA CONTROL REMOTO",
-        "90071 | CINTA AUTOVULCANIZANTE",
-        "90072 | GRAMPA NEGRA CON CLAVO PARA INTERIOR (GRAMPITA)",
-        "90090 | DIVISOR DE 2 BOCAS - SPLITTER X2",
-        "90106 | FILTRO 102HR"
-    ],
-    "Herramientas": ["ALARGUE 10 MTS", "ALICATE 8'' STANLEY", "ANTEOJO DE SEGURIDAD", "BOLSO STANLEY 16' PORTAHERRAMIENTAS", "CADENA PARA ESCALERA", "CANDADO", "CARGADOR DE CELULAR", "CASCO DE SEGURIDAD", "CINTA PASACABLE 15MTS", "CINTURON CON CABO DE VIDA", "CONO", "CRIMPEADORA RG6 RG11 COMPRESION", "CUTTER", "DESTORNILLADOR PHILLIP", "DESTORNILLADOR PLANO 6X100MM", "ESCALERA DIELECTRICA PARA POSTE 14 + 14 PELDAÑOS", "LLAVE COMBINADA DE 7/16", "MARTILLO", "MECHA DE 10MM PASANTE", "MECHA DE VIDIA 8MM", "PELA CABLE COAXIAL", "PINZA UNIVERSAL", "PISTOLA CARTUCHO SILICONA", "SACATRAMPAS", "SIM CORPORATIVA", "TALADRO PERCUTOR BOSCH"],
-    "Indumentaria": ["REMERA S", "REMERA M", "REMERA L", "REMERA XL", "REMERA XXL", "REMERA XXXL", "REMERA XXXXL", "BUZO S", "BUZO M", "BUZO L", "BUZO XL", "BUZO XXL", "BUZO XXXL", "BUZO XXXXL", "PANTALON 38", "PANTALON 40", "PANTALON 42", "PANTALON 44", "PANTALON 46", "PANTALON 48", "PANTALON 50", "PANTALON 52", "PANTALON 54", "PANTALON 56", "PANTALON 58", "PANTALON 60", "PANTALON 62"],
-    "Insumos_Libreria": ["Resma A4", "Lapicera Azul"],
-    "Insumos_Limpieza": ["BOLSON HIGIENICO", "BOLSA RESIDUO 100x110", "DESODORANTE PISOS FLORES DE PRIMAVERA 5L", "JABON LIQUIDO 5L", "LAVANDINA CONCENTRADA 5L", "ESPONJA MORTIMER CUADRICULADA", "DESODORANTE DE AMBIENTE EN AEROSOL", "PASTILLA INODORO", "TOALLA INTERCALADAS 20X24CM MANO", "LUSTRAMUEBLES", "FRANELA", "REJILLA", "GUANTES GRANDES N°10", "BOLSA RESIDUO 50x70", "VALLERINA", "CIF BAÑO POWER CREAM GATILLO", "Limpiador Liquido Desinfectante Lysoform", "Mata Cucarachas", "Trapo de Piso", "Mopa", "Secador de piso + Palo mediano"],
-}
-items = listas.get(st.session_state.seccion, [])
 
-# Tope máximo de stock permitido por código de material (ajustá los números a tu criterio)
-TOPES_MATERIALES = {
-    "13010": 14,    # CONTROL REMOTO POR VOZ V1
-    "30032": 400,  # CABLE COAXIL RG6
-    "30035": 150,  # CABLE COAXIL RG11
-    "30059": 11,    # CABLE DROP 1FO 100 M
-    "30073": 3,    # CABLE DROP 1FO 300 M
-    "31025": 200,  # PRECINTO PLÁSTICO NEGRO
-    "31026": 60,  # TARUGO DE 8MM
-    "31027": 60,  # PITON CON TOPE
-    "31034": 11,   # MORSETO DE 1 BULON
-    "31154": 16,   # ETIQUETA DE IDENTIFICACION DROP FO
-    "31178": 11,   # ETIQUETA BLANCA FO
-    "32085": 35,   # PASAPARED BLANCO PARA RG6
-    "32098": 2,    # SILOC TRANSPARENTE
-    "35042": 16,   # PRECINTO S20 AZUL FO
-    "45207": 11,   # PATCH FO
-    "51044": 14,   # FUENTE P/DECO SAGEMCOM HD
-    "51051": 14,   # FUENTE ALIMENTACION MODEM
-    "51075": 8,   # FUENTE 377
-    "51059": 11,   # CAJA TERMINAL OPTICA (ROSETA)
-    "51213": 3,   # FUENTE MESH
-    "70016": 5,   # CABLE DE RED UTP
-    "70098": 12,   # CABLE HDMI
-    "70220": 6,   # CABLE RCA A PLUG 3,5
-    "87025": 100,  # CONECTOR DE COMPRESIÓN RG6
-    "87026": 40,  # O´RING PARA CONECTORES RG6
-    "87031": 15,   # SPLITTER DE 3 BOCAS
-    "87099": 22,   # CONECTOR MECANICO SC/APC
-    "87100": 5,   # CONECTOR RG11
-    "90002": 20,   # PILA AAA
-    "90071": 3,    # CINTA AUTOVULCANIZANTE
-    "90072": 200,  # GRAMPA NEGRA CON CLAVO
-    "90090": 32,   # DIVISOR DE 2 BOCAS - SPLITTER X2
-    "90106": 25,   # FILTRO 102HR
-}
-def obtener_topes_activos():
-    """Combina los topes base del código con los que se modifiquen desde el Panel Admin."""
-    topes = TOPES_MATERIALES.copy()
-    try:
-        df_t = leer_topes().copy()
-        if not df_t.empty and "Codigo" in df_t.columns and "Tope" in df_t.columns:
-            for _, row in df_t.iterrows():
-                cod = str(row["Codigo"]).replace(".0", "").strip()
-                val = pd.to_numeric(row["Tope"], errors="coerce")
-                if cod and pd.notna(val):
-                    topes[cod] = int(val)
-    except Exception:
-        pass
-    return topes
+items = listas.get(st.session_state.seccion, [])
 
 def obtener_stock_tecnico_dict(datos_usuario):
     """Devuelve un diccionario {codigo: cantidad_actual} para el técnico logueado."""
@@ -1229,7 +1175,6 @@ if st.session_state.seccion == "MiStock":
 tab1, tab2 = st.tabs(["📝 REGISTRAR", "📋 RESUMEN"])
 
 with tab1:
-    # Cargamos el stock actual del técnico y los topes activos (desde caché, 0 llamadas extra)
     stock_actual_tec = {}
     topes_activos = {}
     if st.session_state.seccion == "Materiales":
@@ -1250,7 +1195,6 @@ with tab1:
             if any(i['Articulo'] == articulo_limpio for i in st.session_state.carrito):
                 st.warning("El artículo ya está en el resumen.")
             else:
-                # --- VALIDACIÓN DE SOBRE-STOCK (SOLO PARA MATERIALES) ---
                 puede_agregar = True
                 if st.session_state.seccion == "Materiales" and cod_e in topes_activos:
                     stock_hoy = stock_actual_tec.get(cod_e, 0)
@@ -1323,7 +1267,6 @@ with tab2:
             else:
                 with st.spinner("Enviando pedido de forma segura..."):
                     try:
-                        # 1. ENVÍO AL FORMULARIO DE GOOGLE
                         URL_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSeNGtbC5IpMWrarbt_1GQS82aOZ4V3henxp5_NRP4vOwrss4g/formResponse"
                         headers = {"Content-Type": "application/x-www-form-urlencoded"}
                         
@@ -1346,7 +1289,6 @@ with tab2:
                             if r.status_code not in [200, 302]:
                                 exito_envio = False
 
-                        # 2. BLOQUEO DE SEGURIDAD CON FECHA (Solo si es Materiales)
                         if exito_envio and st.session_state.seccion == "Materiales":
                             try:
                                 tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
