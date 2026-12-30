@@ -826,8 +826,8 @@ if st.session_state.seccion == "Menu":
     hoy_str = ahora_ba.strftime("%d/%m/%Y")
     horario_ok = es_horario_permitido()
 
-    # Leer estado de Autorizaciones una sola vez para el menú y el badge
     estado_auth_actual = ""
+    df_auth = None
     try:
         df_auth = leer_autorizaciones()
         for _, row in df_auth.iterrows():
@@ -838,13 +838,11 @@ if st.session_state.seccion == "Menu":
         df_auth = None
 
     tiene_extra_hoy = (estado_auth_actual == f"extra_{hoy_str}")
-    ventana_abierta_menu = (ahora_ba.weekday() in [0, 2, 4]) and (
-        (7 <= ahora_ba.hour < 16) if tiene_extra_hoy else horario_ok
-    )
+    extra_vigente_hoy = tiene_extra_hoy and (ahora_ba.weekday() in [0, 2, 4]) and (7 <= ahora_ba.hour < 16)
 
     badge_html = (
         '<span class="status-badge">● Materiales: Extra hasta 16 hs</span>'
-        if (tiene_extra_hoy and ahora_ba.weekday() in [0, 2, 4] and 7 <= ahora_ba.hour < 16)
+        if extra_vigente_hoy
         else (
             '<span class="status-badge">● Materiales: Abierto</span>'
             if horario_ok
@@ -886,11 +884,9 @@ if st.session_state.seccion == "Menu":
                             bloqueado_manual = (estado_auth_actual == "bloqueado")
 
                             if tiene_extra_hoy:
-                                # Pase extra habilitado por admin: hasta las 16:00 hs (solo Lun/Mié/Vie)
                                 horario_efectivo = (ahora_ba.weekday() in [0, 2, 4]) and (7 <= ahora_ba.hour < 16)
                                 autorizado = True
                             else:
-                                # Regla base: Lun/Mié/Vie 7 a 15 hs; habilitado si está OK o bloqueado de otro día
                                 horario_efectivo = horario_ok
                                 autorizado = not bloqueado_hoy and not bloqueado_manual
 
