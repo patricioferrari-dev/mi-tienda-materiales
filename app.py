@@ -821,11 +821,35 @@ dni_actual = limpiar_dni(st.session_state.datos_usuario.get('DNI', ''))
 nombre_completo = f"{st.session_state.datos_usuario.get('Nombre')} {st.session_state.datos_usuario.get('Apellido')}"
 
 if st.session_state.seccion == "Menu":
+    tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
+    ahora_ba = datetime.now(tz_ba)
+    hoy_str = ahora_ba.strftime("%d/%m/%Y")
     horario_ok = es_horario_permitido()
+
+    # Leer estado de Autorizaciones una sola vez para el menú y el badge
+    estado_auth_actual = ""
+    try:
+        df_auth = leer_autorizaciones()
+        for _, row in df_auth.iterrows():
+            if limpiar_dni(row.get('DNI', '')) == dni_actual:
+                estado_auth_actual = str(row.get('Estado', '')).strip().lower()
+                break
+    except Exception:
+        df_auth = None
+
+    tiene_extra_hoy = (estado_auth_actual == f"extra_{hoy_str}")
+    ventana_abierta_menu = (ahora_ba.weekday() in [0, 2, 4]) and (
+        (7 <= ahora_ba.hour < 16) if tiene_extra_hoy else horario_ok
+    )
+
     badge_html = (
-        '<span class="status-badge">● Materiales: Abierto</span>'
-        if horario_ok
-        else '<span class="status-badge closed">● Materiales: Lun/Mié/Vie 7 a 15 hs</span>'
+        '<span class="status-badge">● Materiales: Extra hasta 16 hs</span>'
+        if (tiene_extra_hoy and ahora_ba.weekday() in [0, 2, 4] and 7 <= ahora_ba.hour < 16)
+        else (
+            '<span class="status-badge">● Materiales: Abierto</span>'
+            if horario_ok
+            else '<span class="status-badge closed">● Materiales: Lun/Mié/Vie 7 a 15 hs</span>'
+        )
     )
 
     st.markdown(f"""
@@ -855,29 +879,21 @@ if st.session_state.seccion == "Menu":
                         if st.button("🧼\nLIMPIEZA", use_container_width=True): cambiar_seccion("Insumos_Limpieza"); st.rerun()
                     elif sector == "Materiales":
                         try:
-                            df_auth = leer_autorizaciones()
-                            tz_ba = pytz.timezone('America/Argentina/Buenos_Aires')
-                            ahora_ba = datetime.now(tz_ba)
-                            hoy_str = ahora_ba.strftime("%d/%m/%Y")
+                            if df_auth is None:
+                                raise RuntimeError("No se pudo leer Autorizaciones.")
 
-                            estado_raw = ""
-                            for _, row in df_auth.iterrows():
-                                if limpiar_dni(row.get('DNI', '')) == dni_actual:
-                                    estado_raw = str(row.get('Estado', '')).strip().lower()
-                                    break
+                            bloqueado_hoy = (estado_auth_actual == f"bloqueado_{hoy_str}")
+                            bloqueado_manual = (estado_auth_actual == "bloqueado")
 
-                            tiene_extra_hoy = (estado_raw == f"extra_{hoy_str}")
-                            bloqueado_hoy = (estado_raw == f"bloqueado_{hoy_str}")
-
-                            # Lun/Mié/Vie 7 a 15 hs; con pase extra hoy, hasta las 16 hs
                             if tiene_extra_hoy:
-                                horario_efectivo = ahora_ba.hour < 16
+                                # Pase extra habilitado por admin: hasta las 16:00 hs (solo Lun/Mié/Vie)
+                                horario_efectivo = (ahora_ba.weekday() in [0, 2, 4]) and (7 <= ahora_ba.hour < 16)
                                 autorizado = True
                             else:
+                                # Regla base: Lun/Mié/Vie 7 a 15 hs; habilitado si está OK o bloqueado de otro día
                                 horario_efectivo = horario_ok
-                                autorizado = not bloqueado_hoy and estado_raw != "bloqueado"
+                                autorizado = not bloqueado_hoy and not bloqueado_manual
 
-                            # El admin siempre puede entrar a probar
                             if dni_actual in ADMINS:
                                 autorizado = True
                                 horario_efectivo = True
