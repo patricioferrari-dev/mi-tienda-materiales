@@ -837,7 +837,7 @@ if st.session_state.seccion == "Menu":
             <div>{badge_html}</div>
         </div>
     """, unsafe_allow_html=True)
-    
+
     accesos_reales = [sector for sector, dnis in PERMISOS.items() if dni_actual in dnis]
 
     if not accesos_reales:
@@ -860,21 +860,22 @@ if st.session_state.seccion == "Menu":
                             ahora_ba = datetime.now(tz_ba)
                             hoy_str = ahora_ba.strftime("%d/%m/%Y")
 
-                            autorizado = False
-                            tiene_extra_hoy = False
-
+                            estado_raw = ""
                             for _, row in df_auth.iterrows():
-                                if limpiar_dni(row['DNI']) == dni_actual:
+                                if limpiar_dni(row.get('DNI', '')) == dni_actual:
                                     estado_raw = str(row.get('Estado', '')).strip().lower()
-                                    if estado_raw == f"extra_{hoy_str}":
-                                        autorizado = True
-                                        tiene_extra_hoy = True
-                                    elif estado_raw == "ok" or (estado_raw.startswith("bloqueado_") and not estado_raw.endswith(hoy_str)):
-                                        autorizado = True
                                     break
 
-                            # Si tiene pase extra hoy, puede entrar hasta las 16:00 hs (hora < 16)
-                            horario_efectivo = (ahora_ba.hour < 16) if tiene_extra_hoy else horario_ok
+                            tiene_extra_hoy = (estado_raw == f"extra_{hoy_str}")
+                            bloqueado_hoy = (estado_raw == f"bloqueado_{hoy_str}")
+
+                            # Lun/Mié/Vie 7 a 15 hs; con pase extra hoy, hasta las 16 hs
+                            if tiene_extra_hoy:
+                                horario_efectivo = ahora_ba.hour < 16
+                                autorizado = True
+                            else:
+                                horario_efectivo = horario_ok
+                                autorizado = not bloqueado_hoy and estado_raw != "bloqueado"
 
                             # El admin siempre puede entrar a probar
                             if dni_actual in ADMINS:
@@ -891,7 +892,7 @@ if st.session_state.seccion == "Menu":
                                     st.rerun()
                         except Exception as e:
                             st.error(f"Error en Autorizaciones: {e}")
-                    
+
                     elif sector == "Herramientas":
                         if st.button("🔧\nHERRAMIENTAS", use_container_width=True): cambiar_seccion("Herramientas"); st.rerun()
                     elif sector == "Indumentaria":
@@ -915,7 +916,7 @@ if st.session_state.seccion == "Menu":
         if st.button("⚙️\nPANEL ADMIN", use_container_width=True):
             cambiar_seccion("Admin")
             st.rerun()
-        
+
     st.divider()
     if st.button("Cerrar Sesión", use_container_width=True):
         st.session_state.clear()
